@@ -881,7 +881,7 @@ const AI={w:null,ready:false,err:"",pct:0,files:{},cb:{},id:0};
 const AI_WORKER=`
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 env.allowLocalModels=false;
-let loading=null,mode="",noGPU=false;
+let loading=null,mode="",noGPU=true; // iPhone 的 WebGPU 會讓網頁當掉，先關閉，只用一般模式
 const prog=p=>postMessage({type:"progress",p});
 async function create(){
   // 1) 有 WebGPU（較新的 iPhone Safari）→ 用顯示晶片加速，快很多
