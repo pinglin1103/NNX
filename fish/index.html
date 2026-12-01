@@ -209,6 +209,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <p class="note" style="margin-top:0">麥克風不靈光？先打開 <a href="mictest.html" target="_blank" style="font-weight:700">🎤 麥克風測試頁</a> 檢查。</p>
     <label class="sw"><input type="checkbox" id="oStrict"> 聲調也要對（不勾＝寬鬆，適合剛開始）</label>
     <label class="sw"><input type="checkbox" id="oAuto"> 碰到魚就自動開始聽（iPad、iPhone 為了穩定，要手按 🎤）</label>
+    <label class="sw"><input type="checkbox" id="oShark"> 偶爾會有大白鯊游過（要躲開！）</label>
     <label class="sw"><input type="checkbox" id="oHint"> 魚的字框顯示顏色（綠框能吃、紅框危險）</label>
     <label class="sw"><input type="checkbox" id="oSound"> 音效</label>
     <label class="sw"><input type="checkbox" id="oNomic"> 不用麥克風：孩子唸給老師聽，老師按「唸對了」（iPad 麥克風不穩時用）</label>
@@ -253,7 +254,7 @@ const PRESETS={
 };
 const DIFF=[{n:"簡單",chase:.38,flee:.35},{n:"普通",chase:.5,flee:.5},{n:"挑戰",chase:.64,flee:.62}];
 const TARGETS=[10,20,30];
-const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,tries:3,lives:3,rmw:true};
+const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,shark:true,tries:3,lives:3,rmw:true};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem("nnxfish")||"{}"))}catch(e){}
 function save(){try{localStorage.setItem("nnxfish",JSON.stringify(S))}catch(e){}}
@@ -550,7 +551,7 @@ function newGame(){
   const ws=words();
   G={state:"play",t:0,score:0,eaten:0,lives:S.lives,right:[],miss:[],missSet:new Set(),bag:[],ws,
      p:{x:W/2,y:(TOP+H)/2,vx:0,vy:0,tier:P0,r:tierR(P0),dir:1,inv:1.5,hit:false,hue:28,wob:0},
-     fish:[],parts:[],leaveT:6,cur:null};
+     fish:[],parts:[],leaveT:6,cur:null,shark:null,sharkT:rand(22,32)};
   for(let i=0;i<fishCount();i++)spawn(true);
   updHud();renderLadder();
 }
@@ -636,6 +637,7 @@ function update(dt){
   if(G.leaveT<=0){G.leaveT=7;const tiny=G.fish.filter(f=>!f.leave&&f.tier<=p.tier-5);if(tiny.length)tiny[0].leave=true}
   const active=G.fish.filter(f=>!f.leave&&f.eatT==null).length;
   if(active<fishCount()&&Math.random()<dt*1.5)spawn(false);
+  updateShark(dt);
   // 粒子
   for(const q of G.parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy-=q.txt?30*dt:0;q.life-=dt}
   G.parts=G.parts.filter(q=>q.life>0);
@@ -651,6 +653,7 @@ function draw(){
   for(const f of list)if(f.r<=G.p.r)drawFish(f,false);
   drawFish(G.p,true);
   for(const f of list)if(f.r>G.p.r)drawFish(f,false);
+  drawShark();
   for(const q of G.parts){
     ctx.globalAlpha=clamp(q.life/q.max,0,1);
     if(q.txt){ctx.font=`900 ${q.fs}px "PingFang TC",sans-serif`;ctx.textAlign="center";ctx.fillStyle=q.c;ctx.strokeStyle="#fff";ctx.lineWidth=5;ctx.strokeText(q.txt,q.x,q.y);ctx.fillText(q.txt,q.x,q.y)}
@@ -662,6 +665,87 @@ function draw(){
 }
 function burst(x,y,c,n=14){for(let i=0;i<n;i++){const a=rand(0,7),s=rand(60,220)*U;G.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:rand(3,7)*U,c,life:rand(.4,.8),max:.8})}}
 function floatTxt(x,y,txt,c){G.parts.push({x,y,vx:0,vy:-60*U,txt,c,fs:Math.round(34*U+10),life:1.2,max:1.2})}
+/* ---------- 大白鯊：偶爾出現，先警告，再橫衝過畫面，不能吃，只能躲 ---------- */
+const SHARK_IMG=new Image();SHARK_IMG.src="img/shark.png"; // 有這張圖就用圖（頭朝左），沒有就用畫的
+function sharkAlarm(){if(!S.sound||!AC)return;[0,.32,.64].forEach(d=>{tone(520,.22,"square",.05,.7,d);tone(260,.25,"triangle",.07,.8,d)})}
+function updateShark(dt){
+  const p=G.p;
+  if(!G.shark){
+    if(!S.shark||G.eaten>=S.target-1)return;
+    G.sharkT-=dt;
+    if(G.sharkT<=0){const side=Math.random()<.5?-1:1;G.shark={phase:"warn",t:1.8,side,y:clamp(p.y,TOP+60*U,H-60*U),r:Math.min(W,H)*.2,x:0,vx:0,dir:-side};sharkAlarm()}
+    return;
+  }
+  const sh=G.shark;
+  if(sh.phase==="warn"){
+    sh.t-=dt;sh.y+=clamp(p.y-sh.y,-1,1)*80*U*dt;
+    if(sh.t<=0){sh.phase="swim";sh.x=sh.side<0?-sh.r*1.6:W+sh.r*1.6;sh.vx=-sh.side*pspd()*.8;sh.dir=-sh.side;
+      tone(90,.6,"sawtooth",.06,.6)}
+    return;
+  }
+  sh.x+=sh.vx*dt;sh.y+=clamp(p.y-sh.y,-1,1)*55*U*dt;sh.y=clamp(sh.y,TOP+sh.r*.4,H-sh.r*.4);
+  // 嘴巴開合
+  sh.chomp=(sh.chomp||0)+dt;
+  // 碰到主角：被咬
+  const ex=(p.x-sh.x)/(sh.r*1.15+p.r*.45),ey=(p.y-sh.y)/(sh.r*.45+p.r*.45);
+  if(ex*ex+ey*ey<1&&p.inv<=0&&G.state==="play"){hurt(sh);tone(160,.12,"square",.1,.5);tone(120,.12,"square",.1,.5,.13)}
+  // 嚇跑附近的小魚
+  for(const f of G.fish){if(f.eatT==null&&Math.abs(f.x-sh.x)<sh.r*2&&Math.abs(f.y-sh.y)<sh.r){f.vy+=(f.y<sh.y?-1:1)*200*U*dt}}
+  if((sh.vx>0&&sh.x>W+sh.r*2)||(sh.vx<0&&sh.x<-sh.r*2)){G.shark=null;G.sharkT=rand(30,50)}
+}
+function drawSharkBody(r,t,chomp){
+  const L=r*1.3; // 半身長
+  // 尾巴
+  const tw=Math.sin(t*9)*r*.12;
+  ctx.fillStyle="#5f7f99";
+  ctx.beginPath();ctx.moveTo(-L*.8,0);ctx.lineTo(-L*1.25,-r*.62+tw);ctx.quadraticCurveTo(-L*1.08,0,-L*1.2,r*.5+tw);ctx.closePath();ctx.fill();
+  // 背鰭
+  ctx.beginPath();ctx.moveTo(-L*.15,-r*.38);ctx.quadraticCurveTo(-L*.05,-r*1.05,L*.22,-r*.4);ctx.closePath();ctx.fill();
+  // 身體（上半灰藍）
+  const g=ctx.createLinearGradient(0,-r*.5,0,r*.5);g.addColorStop(0,"#7f9fb8");g.addColorStop(.55,"#6d8ea8");g.addColorStop(.56,"#f3f7fa");g.addColorStop(1,"#e4ecf1");
+  ctx.fillStyle=g;ctx.beginPath();
+  ctx.moveTo(L,r*.02);
+  ctx.bezierCurveTo(L*.9,-r*.5,L*.2,-r*.55,-L*.4,-r*.38);
+  ctx.quadraticCurveTo(-L*.8,-r*.2,-L*.88,0);
+  ctx.quadraticCurveTo(-L*.8,r*.22,-L*.4,r*.36);
+  ctx.bezierCurveTo(L*.2,r*.55,L*.85,r*.45,L,r*.02);
+  ctx.fill();
+  ctx.strokeStyle="rgba(30,50,70,.55)";ctx.lineWidth=Math.max(2,r*.035);ctx.stroke();
+  // 胸鰭
+  ctx.fillStyle="#5f7f99";ctx.beginPath();ctx.moveTo(L*.15,r*.25);ctx.quadraticCurveTo(-L*.05,r*.75,-L*.18,r*.62);ctx.quadraticCurveTo(-L*.02,r*.4,L*.0,r*.25);ctx.fill();
+  // 鰓
+  ctx.strokeStyle="rgba(40,60,80,.45)";ctx.lineWidth=Math.max(1.5,r*.025);
+  for(let k=0;k<3;k++){ctx.beginPath();ctx.arc(L*(.42-k*.07),0,r*.18,-.9,.9);ctx.stroke()}
+  // 嘴巴（一開一合）＋牙齒
+  const open=.12+.1*(Math.sin(chomp*10)>0?1:0);
+  ctx.fillStyle="#8a2f3b";ctx.beginPath();ctx.moveTo(L*.97,r*.06);ctx.lineTo(L*.55,r*(.14+open*.3));ctx.lineTo(L*.95,r*(.06+open*1.3));ctx.closePath();ctx.fill();
+  ctx.fillStyle="#fff";
+  for(let k=0;k<4;k++){const x=L*(.62+k*.08);ctx.beginPath();ctx.moveTo(x,r*.1);ctx.lineTo(x+L*.035,r*(.1+open*.6));ctx.lineTo(x+L*.07,r*.1);ctx.fill()}
+  // 眼睛＋生氣的眉毛
+  ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(L*.62,-r*.14,r*.1,0,7);ctx.fill();
+  ctx.fillStyle="#102030";ctx.beginPath();ctx.arc(L*.645,-r*.135,r*.055,0,7);ctx.fill();
+  ctx.strokeStyle="#20384d";ctx.lineWidth=Math.max(2,r*.05);ctx.lineCap="round";ctx.beginPath();ctx.moveTo(L*.5,-r*.3);ctx.lineTo(L*.74,-r*.22);ctx.stroke();
+}
+function drawShark(){
+  const sh=G.shark;if(!sh)return;
+  if(sh.phase==="warn"){
+    // 畫面邊緣閃紅光＋警告字
+    const on=Math.floor(G.t*6)%2===0,x0=sh.side<0?0:W-90*U;
+    const gr=ctx.createLinearGradient(sh.side<0?0:W,0,sh.side<0?140*U:W-140*U,0);gr.addColorStop(0,"rgba(230,40,40,.55)");gr.addColorStop(1,"rgba(230,40,40,0)");
+    ctx.fillStyle=gr;ctx.fillRect(sh.side<0?0:W-140*U,0,140*U,H);
+    if(on){ctx.font=`${Math.round(60*U+10)}px sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("🦈",sh.side<0?50*U+10:W-50*U-10,sh.y)}
+    const fs=Math.round(clamp(34*U,22,40));
+    ctx.font=`900 ${fs}px "PingFang TC","Noto Sans TC",sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.lineWidth=6;ctx.strokeStyle="#fff";ctx.fillStyle=on?"#e0302a":"#b0201a";
+    const ty=TOP+fs*1.2;ctx.strokeText("⚠️ 大白鯊來了！快躲開！",W/2,ty);ctx.fillText("⚠️ 大白鯊來了！快躲開！",W/2,ty);
+    return;
+  }
+  ctx.save();ctx.translate(sh.x,sh.y+Math.sin(G.t*3)*4*U);ctx.scale(sh.dir,1);
+  if(SHARK_IMG.complete&&SHARK_IMG.naturalWidth){
+    const w=sh.r*2.9,h=w*SHARK_IMG.naturalHeight/SHARK_IMG.naturalWidth;ctx.scale(-1,1);ctx.drawImage(SHARK_IMG,-w/2,-h/2,w,h);
+  }else drawSharkBody(sh.r,G.t,sh.chomp||0);
+  ctx.restore();
+}
 function hurt(f){
   const p=G.p;G.lives--;p.inv=2.2;p.hit=true;G.shake=1;f.rest=3;
   const a=Math.atan2(p.y-f.y,p.x-f.x);p.vx=Math.cos(a)*500*U;p.vy=Math.sin(a)*500*U;
@@ -903,14 +987,14 @@ $("#tNo").onclick=()=>{stopListen();fail("")};
 // 設定
 function openSettings(){
   $("#custom").value=parseWords(S.custom).join(" ");
-  $("#oStrict").checked=S.strict;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;$("#oMusic").checked=S.music;$("#oNomic").checked=S.nomic;
+  $("#oStrict").checked=S.strict;$("#oShark").checked=S.shark;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;$("#oMusic").checked=S.music;$("#oNomic").checked=S.nomic;
   chips("#triesChips",[[2,"2 次"],[3,"3 次"],[4,"4 次"]],()=>S.tries,v=>S.tries=v);
   chips("#livesChips",[[3,"3 條命"],[5,"5 條命"],[9,"9 條命"]],()=>S.lives,v=>S.lives=v);
   $("#settings").hidden=false;
 }
 function readSettings(){
   S.custom=parseWords($("#custom").value).join(" ");
-  S.strict=$("#oStrict").checked;S.auto=$("#oAuto").checked;S.hint=$("#oHint").checked;S.sound=$("#oSound").checked;if(S.music!==$("#oMusic").checked)setMusic($("#oMusic").checked);S.nomic=$("#oNomic").checked;
+  S.strict=$("#oStrict").checked;S.shark=$("#oShark").checked;S.auto=$("#oAuto").checked;S.hint=$("#oHint").checked;S.sound=$("#oSound").checked;if(S.music!==$("#oMusic").checked)setMusic($("#oMusic").checked);S.nomic=$("#oNomic").checked;
   if(S.set==="custom"&&!S.custom)S.set="num";
   save();
 }
@@ -920,7 +1004,7 @@ function copy(t,msg){
 }
 function fallbackCopy(t,done){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");done()}catch(e){prompt("請複製：",t)}a.remove()}
 $("#setBtn").onclick=openSettings;
-["#oStrict","#oAuto","#oHint","#oSound","#oMusic","#oNomic"].forEach(s=>$(s).onchange=readSettings);
+["#oStrict","#oAuto","#oHint","#oSound","#oMusic","#oNomic","#oShark"].forEach(s=>$(s).onchange=readSettings);
 $("#closeSet").onclick=()=>{readSettings();$("#settings").hidden=true;buildMenu()};
 $("#useCustom").onclick=()=>{readSettings();if(!S.custom){toast("先輸入字詞喔");return}S.set="custom";save();$("#settings").hidden=true;buildMenu();go()};
 $("#shareCustom").onclick=()=>{readSettings();if(!S.custom){toast("先輸入字詞喔");return}
