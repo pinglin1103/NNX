@@ -242,7 +242,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <label class="sw"><input type="checkbox" id="oNomic"> 不用麥克風：孩子唸給老師聽，老師按「唸對了」（iPad 麥克風不穩時用）</label>
     <label class="sw"><input type="checkbox" id="oMusic"> 背景音樂（活潑輕快的海洋音樂，唸字時會自動停）</label>
     <div class="row" style="margin-top:6px"><span class="lab">聽的方式</span><div class="row" id="engChips"></div></div>
-    <p class="note" style="margin-top:2px">「自動」：iPhone、iPad 用手機內建 AI 聽（第一次要下載約 40MB，之後就不用）；電腦用瀏覽器的語音辨識。</p>
+    <p class="note" style="margin-top:2px"><b id="aiMode"></b> 「自動」：iPhone、iPad 用手機內建 AI 聽（第一次要下載約 40MB，之後就不用）；電腦用瀏覽器的語音辨識。</p>
     <div class="row" style="margin-top:6px"><span class="lab">每條魚可試</span><div class="row" id="triesChips"></div></div>
     <div class="row" style="margin-top:6px"><span class="lab">生命</span><div class="row" id="livesChips"></div></div>
 
@@ -881,10 +881,24 @@ const AI={w:null,ready:false,err:"",pct:0,files:{},cb:{},id:0};
 const AI_WORKER=`
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 env.allowLocalModels=false;
-let loading=null;
+let loading=null,mode="",noGPU=false;
+const prog=p=>postMessage({type:"progress",p});
+async function create(){
+  // 1) 有 WebGPU（較新的 iPhone Safari）→ 用顯示晶片加速，快很多
+  try{
+    if(!noGPU&&self.navigator&&navigator.gpu&&await navigator.gpu.requestAdapter()){
+      const asr=await pipeline("automatic-speech-recognition","onnx-community/whisper-tiny",{device:"webgpu",dtype:{encoder_model:"fp32",decoder_model_merged:"q4"},progress_callback:prog});
+      mode="webgpu";return asr;
+    }
+  }catch(e){postMessage({type:"log",msg:"webgpu: "+(e&&e.message||e)})}
+  // 2) 沒有就用一般方式
+  const asr=await pipeline("automatic-speech-recognition","Xenova/whisper-tiny",{progress_callback:prog});
+  mode="wasm";return asr;
+}
 function load(){
-  if(!loading)loading=pipeline("automatic-speech-recognition","Xenova/whisper-tiny",{progress_callback:p=>postMessage({type:"progress",p})})
-    .then(x=>{postMessage({type:"ready"});return x})
+  if(!loading)loading=create()
+    .then(async asr=>{try{await asr(new Float32Array(16000),{language:"chinese",task:"transcribe",max_new_tokens:3})}catch(e){} // 先暖身，第一次判斷才不會特別慢
+      postMessage({type:"ready",mode});return asr})
     .catch(e=>{loading=null;postMessage({type:"error",msg:String(e&&e.message||e)});throw e});
   return loading;
 }
@@ -892,8 +906,13 @@ onmessage=async e=>{
   const d=e.data;
   if(d.type==="load")load().catch(()=>{});
   if(d.type==="run"){
-    try{const asr=await load();const out=await asr(d.audio,{language:d.lang||"chinese",task:"transcribe"});postMessage({type:"result",id:d.id,text:(out&&out.text)||""})}
-    catch(err){postMessage({type:"result",id:d.id,text:"",err:String(err&&err.message||err)})}
+    const opt={language:d.lang||"chinese",task:"transcribe",max_new_tokens:d.lang==="english"?8:10};
+    try{const asr=await load();const out=await asr(d.audio,opt);postMessage({type:"result",id:d.id,text:(out&&out.text)||""})}
+    catch(err){
+      if(mode==="webgpu"){ // 顯示晶片模式出錯 → 換回一般模式再試一次
+        try{noGPU=true;loading=null;const asr=await load();const out=await asr(d.audio,opt);postMessage({type:"result",id:d.id,text:(out&&out.text)||""});return}catch(e2){err=e2}
+      }
+      postMessage({type:"result",id:d.id,text:"",err:String(err&&err.message||err)})}
   }
 };`;
 function aiInit(){
@@ -904,13 +923,14 @@ function aiInit(){
     AI.w=new Worker(url,{type:"module"});
     AI.w.onmessage=e=>{const d=e.data;
       if(d.type==="progress"){const p=d.p||{};if(p.file&&p.total){AI.files[p.file]=[p.loaded||0,p.total];let L=0,T=0;for(const k in AI.files){L+=AI.files[k][0];T+=AI.files[k][1]}AI.pct=T?Math.floor(L/T*100):0;aiShow()}}
-      else if(d.type==="ready"){AI.ready=true;AI.pct=100;aiShow()}
+      else if(d.type==="ready"){AI.ready=true;AI.pct=100;AI.mode=d.mode||"";aiShow();const m=$("#aiMode");if(m)m.textContent=aiModeText()}
       else if(d.type==="error"){AI.err=d.msg;aiShow();try{AI.w.terminate()}catch(x){}AI.w=null}
       else if(d.type==="result"){const f=AI.cb[d.id];delete AI.cb[d.id];if(f)f(d)}};
     AI.w.onerror=e=>{AI.err="AI 載入失敗"+(e&&e.message?"："+e.message:"");aiShow();AI.w=null};
     AI.w.postMessage({type:"load"});
   }catch(e){AI.err="這台裝置不能用 AI 聽寫";AI.w=null}
 }
+function aiModeText(){return AI.ready?(AI.mode==="webgpu"?"目前：🚀 顯示晶片加速（較快）":"目前：一般模式")+(AI.lastMs?"，上次判斷 "+(AI.lastMs/1000).toFixed(1)+" 秒":""):AI.err?"目前：AI 載入失敗":AI.w?"目前：AI 下載中 "+AI.pct+"%":""}
 function aiShow(){ // 唸讀卡片上顯示下載進度
   if(!cur||cur.done||REC.on)return;
   if(AI.err)setStatus("AI 載入失敗，請檢查網路後重新整理；或請老師判定 👇","bad");
@@ -953,7 +973,7 @@ function aiListen(isAuto){
       if(REC.t<.35){REC.floor=Math.max(REC.floor,rms);return} // 先量環境的吵雜程度
       const th=Math.max(.012,REC.floor*2.5);
       if(rms>th){if(!REC.voiced){REC.voiced=true;REC.vStart=REC.t-dur;setStatus("👂 有聽到聲音了…")}REC.vEnd=REC.t}
-      if(REC.voiced&&REC.t-REC.vEnd>.8)recFinish(tok);       // 唸完停頓 0.8 秒 → 自動結束
+      if(REC.voiced&&REC.t-REC.vEnd>.6)recFinish(tok);       // 唸完停頓 0.6 秒 → 自動結束
       else if(REC.t>7)recFinish(tok);                        // 最多 7 秒
     };
     REC.timer=setTimeout(()=>{if(tok===REC.tok&&REC.on)recFinish(tok)},9000);
@@ -970,14 +990,16 @@ function recFinish(tok){
   if(!voiced){setStatus("沒聽到聲音，再按一次 🎤，靠近一點大聲唸");return}
   // 接起來、只留唸的那一段、轉成 16kHz 給 AI
   let n=0;for(const c of chunks)n+=c.length;const all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
-  const s0=Math.max(0,Math.floor((a-.3)*sr)),s1=Math.min(n,Math.ceil((b+.35)*sr)),seg=all.subarray(s0,s1);
+  const s0=Math.max(0,Math.floor((a-.25)*sr)),s1=Math.min(n,Math.ceil((b+.3)*sr)),seg=all.subarray(s0,s1);
   const ratio=sr/16000,m=Math.max(1,Math.floor(seg.length/ratio)),out=new Float32Array(m);let peak=0;
   for(let i=0;i<m;i++){const x=i*ratio,j=Math.floor(x),f=x-j,v=(seg[j]||0)*(1-f)+(seg[j+1]||0)*f;out[i]=v;peak=Math.max(peak,Math.abs(v))}
   if(peak>0){const g=Math.min(8,.9/peak);for(let i=0;i<m;i++)out[i]*=g}
   const fc=cur;AI.busy=true;AI.waiting=!AI.ready;
   setStatus(AI.ready?"🤖 判斷中…":"🤖 AI 準備中 "+AI.pct+"%（第一次要下載，請稍等）");
   $("#mic").style.opacity=".5";
+  const t0=performance.now();
   aiRun(out,isEn(fc.f.ch)?"english":"chinese").then(r=>{
+    if(AI.ready)AI.lastMs=performance.now()-t0;
     AI.busy=false;AI.waiting=false;$("#mic").style.opacity="";
     if(cur!==fc||!cur||cur.done)return;
     if(r.err&&!r.text){setStatus("AI 沒辦法判斷，再按 🎤 試一次；或請老師判定 👇","bad");return}
@@ -1165,6 +1187,7 @@ $("#tNo").onclick=()=>{stopListen();fail("")};
 function openSettings(){
   $("#custom").value=parseWords(S.custom).join(" ");
   $("#oStrict").checked=S.strict;$("#oShark").checked=S.shark;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;$("#oMusic").checked=S.music;$("#oNomic").checked=S.nomic;
+  {const m=$("#aiMode");if(m)m.textContent=aiModeText()}
   chips("#engChips",[["auto","自動（建議）"],["ai","手機 AI"],["browser","瀏覽器辨識"]],()=>S.engine,v=>{S.engine=v;if(useAI())aiInit()});
   chips("#triesChips",[[2,"2 次"],[3,"3 次"],[4,"4 次"]],()=>S.tries,v=>S.tries=v);
   chips("#livesChips",[[3,"3 條命"],[5,"5 條命"],[9,"9 條命"]],()=>S.lives,v=>S.lives=v);
