@@ -190,7 +190,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
 
     <h2>🎤 唸讀判定</h2>
     <label class="sw"><input type="checkbox" id="oStrict"> 聲調也要對（不勾＝寬鬆，適合剛開始）</label>
-    <label class="sw"><input type="checkbox" id="oAuto"> 碰到魚就自動開始聽</label>
+    <label class="sw"><input type="checkbox" id="oAuto"> 碰到魚就自動開始聽（iPad、iPhone 為了穩定，要手按 🎤）</label>
     <label class="sw"><input type="checkbox" id="oHint"> 魚的字框顯示顏色（綠框能吃、紅框危險）</label>
     <label class="sw"><input type="checkbox" id="oSound"> 音效</label>
     <div class="row" style="margin-top:6px"><span class="lab">每條魚可試</span><div class="row" id="triesChips"></div></div>
@@ -546,40 +546,64 @@ function openRead(f){
   setStatus("");renderTries();
   $("#read").hidden=false;SFX.pop();
   if(!SR)setStatus("這台裝置不能聽，請唸給老師聽，老師按下面判定 👇");
-  else if(S.auto)setTimeout(()=>{if(cur&&!cur.done&&G.state==="read")startListen(true)},450);
+  else if(S.auto&&!IOS)setTimeout(()=>{if(cur&&!cur.done&&G.state==="read")startListen(true)},450);
+  else setStatus("按 🎤 開始唸");
 }
 function renderTries(){$("#tries").textContent=cur?"🐟".repeat(Math.max(0,S.tries-cur.tries))+"·".repeat(cur.tries):""}
 function setStatus(t,c){const s=$("#rStatus");s.textContent=t;s.className=c||""}
 function micUI(on){const m=$("#mic");m.classList.toggle("on",on);m.innerHTML=on?"<span>👂</span>聽你唸…":"<span>🎤</span>按我唸"}
-function stopListen(){try{rec&&rec.abort()}catch(e){}recOn=false;rec=null;micUI(false)}
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+let recTok=0,recTimers=[],recBusyUntil=0;
+function clearRecTimers(){recTimers.forEach(clearTimeout);recTimers=[]}
+// 完全放掉辨識器（iOS 上沒放乾淨，下一次就會卡住）
+function stopListen(){
+  clearRecTimers();recTok++;
+  const r=rec;rec=null;recOn=false;micUI(false);
+  if(r){r.onstart=r.onresult=r.onerror=r.onend=null;try{r.abort()}catch(e){}recBusyUntil=Date.now()+600}
+}
 function startListen(isAuto){
   if(!cur||cur.done)return;
   if(!SR){setStatus("這台裝置不能聽，請老師判定 👇","bad");return}
-  if(recOn){stopListen();return}
+  // 正在聽的時候再按一次 ＝「我唸完了」：停止收音，馬上判斷
+  if(rec){if(rec._finish){try{rec.stop()}catch(e){}clearRecTimers();recTimers.push(setTimeout(rec._finish,900))}return}
+  const wait=recBusyUntil-Date.now();
+  if(wait>0){setStatus("準備中…");recTimers.push(setTimeout(()=>startListen(isAuto),wait));return}
   try{speechSynthesis.cancel()}catch(e){}
-  const r=new SR();rec=r;
+  const tok=++recTok,r=new SR();rec=r;
   r.lang="zh-TW";r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
-  let heard="",got=false;const target=cur.f.ch;
-  r.onstart=()=>{recOn=true;micUI(true);setStatus("請大聲唸出來 📣")};
+  let heard="",got=false,done=false,err="";const target=cur.f.ch;
+  const finish=()=>{
+    if(done||tok!==recTok)return;done=true;
+    stopListen();
+    if(!cur||cur.done)return;
+    if(got){success(false);return}
+    if(err){setStatus(err,"bad");return}
+    if(heard)fail(heard);else setStatus("沒聽到聲音，再按一次 🎤 大聲唸");
+  };
+  r._finish=finish;
+  micUI(true);setStatus("準備中…");
+  r.onstart=()=>{if(tok!==recTok)return;recOn=true;setStatus("請大聲唸出來 📣（唸完可以再按一下）")};
   r.onresult=e=>{
-    for(let i=0;i<e.results.length;i++){const res=e.results[i];
+    if(tok!==recTok)return;
+    let fin=false;
+    for(let i=0;i<e.results.length;i++){const res=e.results[i];if(res.isFinal)fin=true;
       for(let k=0;k<res.length;k++){const t=res[k].transcript;if(k===0&&t)heard=normHeard(t)||heard;if(heardOK(target,t))got=true}}
-    if(heard&&!got)setStatus("聽到：「"+heard+"」…");
-    if(got&&rec===r){rec=null;try{r.abort()}catch(x){}recOn=false;micUI(false);success(false)}
+    if(got||fin){finish();return}
+    if(heard)setStatus("聽到：「"+heard+"」…");
   };
-  r.onerror=e=>{if(rec!==r)return;
-    if((e.error==="not-allowed"||e.error==="service-not-allowed")&&isAuto)setStatus("請按 🎤 開始唸");
-    else if(e.error==="not-allowed"||e.error==="service-not-allowed")setStatus("麥克風沒有打開。請到 iPad「設定 → Safari → 麥克風」允許，或請老師判定。","bad");
-    else if(e.error==="no-speech")heard="";
-    else if(e.error==="network")setStatus("語音辨識要連網路，請檢查網路，或請老師判定。","bad");
+  r.onerror=e=>{
+    if(tok!==recTok)return;
+    if(e.error==="not-allowed"||e.error==="service-not-allowed")err=isAuto?"":"麥克風沒有打開。請到「設定 → Safari → 麥克風」允許，並打開「設定 → 一般 → 鍵盤 → 啟用聽寫」，或請老師判定。";
+    else if(e.error==="network")err="語音辨識要連網路，請檢查網路，或請老師判定。";
+    else if(e.error==="aborted"&&!heard)err="";
+    if(isAuto&&!err&&!heard){done=true;stopListen();setStatus("按 🎤 開始唸");return}
+    finish();
   };
-  r.onend=()=>{if(rec!==r)return;rec=null;recOn=false;micUI(false);
-    if(got||!cur||cur.done)return;
-    if(heard)fail(heard);
-    else if(!/麥克風|網路|開始唸/.test($("#rStatus").textContent))setStatus("沒聽到聲音，再按一次 🎤 大聲唸");
-  };
-  try{r.start()}catch(e){rec=null;setStatus("請按 🎤 開始唸");return}
-  setTimeout(()=>{if(rec===r&&recOn)try{r.stop()}catch(e){}},6500);
+  r.onend=()=>{if(tok===recTok)finish()};
+  try{r.start()}catch(e){done=true;stopListen();setStatus("再按一次 🎤 試試看");return}
+  // 保險：3 秒還沒開始 → 放掉重來；最多聽 7 秒 → 自動結束判斷
+  recTimers.push(setTimeout(()=>{if(tok===recTok&&!recOn){done=true;stopListen();setStatus(isAuto?"按 🎤 開始唸":"麥克風沒有反應，再按一次 🎤；一直不行就請老師判定")}},3000));
+  recTimers.push(setTimeout(()=>{if(tok===recTok){try{r.stop()}catch(e){}recTimers.push(setTimeout(finish,1200))}},7000));
 }
 function fail(heard){
   if(!cur||cur.done)return;
