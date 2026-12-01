@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI 聽寫測試 by NNX</title>
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
+<style>
+:root{--ink:#16324a;--muted:#5d7488;--ok:#2fa36b;--bad:#e0564f;--sea:#1f6fa8}
+*{box-sizing:border-box}
+body{margin:0;background:#e9f5fb;color:var(--ink);font-family:"PingFang TC","Noto Sans TC",sans-serif;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 40px}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:24px;margin:4px 0}
+p{margin:6px 0;line-height:1.5;font-size:15px}
+.card{background:#fff;border-radius:16px;padding:14px;margin:10px 0}
+.btns{display:grid;gap:8px}
+button{font:inherit;font-size:17px;font-weight:700;border:0;border-radius:12px;padding:12px;background:var(--sea);color:#fff}
+button.sec{background:#eef3f6;color:var(--ink)}
+#meter{height:12px;background:#eef3f6;border-radius:999px;overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7ee0a8,#2fa36b)}
+#res{font-size:20px;font-weight:700;text-align:center;min-height:1.4em}
+#log{font:12px/1.45 ui-monospace,Menlo,monospace;background:#0f2233;color:#cfe8ff;border-radius:12px;padding:10px;white-space:pre-wrap;word-break:break-all;min-height:200px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🤖 AI 聽寫測試</h1>
+  <p>請<b>從上到下依序按</b>，每次錄音時大聲唸「<b>魚</b>」。全部按完後，把<b>下面黑色紀錄整個截圖</b>（或按「複製紀錄」貼給我）。</p>
+  <div class="card btns">
+    <button id="b1">① 錄音（方法 A）：按下後唸「魚」，3 秒</button>
+    <button id="b2">② 錄音（方法 B）：按下後唸「魚」，3 秒</button>
+    <div id="meter"><i></i></div>
+    <button id="b3">③ 下載＋載入 AI（第一次約 40MB，請用 Wi-Fi）</button>
+    <button id="b4">④ 用剛剛的錄音辨識</button>
+    <div id="res"></div>
+    <button id="cp" class="sec">📋 複製紀錄</button>
+  </div>
+  <div class="card"><div id="log"></div></div>
+</div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),T0=performance.now();
+function log(m){const t=((performance.now()-T0)/1000).toFixed(1);$("#log").textContent+=`[${t}s] ${m}\n`}
+function res(t){$("#res").textContent=t}
+addEventListener("error",e=>log("❗JS錯誤: "+(e.message||e)));
+addEventListener("unhandledrejection",e=>log("❗Promise錯誤: "+(e.reason&&e.reason.message||e.reason)));
+const ua=navigator.userAgent;
+log("UA: "+ua);
+log("記憶體: "+(navigator.deviceMemory||"?")+"GB, 核心: "+(navigator.hardwareConcurrency||"?")+", crossOriginIsolated: "+self.crossOriginIsolated+", WebGPU: "+(!!navigator.gpu)+", MediaRecorder: "+(typeof MediaRecorder!=="undefined"));
+
+let lastPCM=null,lastSR=0;
+function rmsOf(a){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return Math.sqrt(s/a.length)}
+function to16k(a,sr){const r=sr/16000,m=Math.floor(a.length/r),o=new Float32Array(m);for(let i=0;i<m;i++){const x=i*r,j=Math.floor(x),f=x-j;o[i]=(a[j]||0)*(1-f)+(a[j+1]||0)*f}return o}
+
+/* 方法 A：ScriptProcessor（遊戲目前用的） */
+$("#b1").onclick=()=>{
+  log("— ① 方法A 開始 —");
+  let ctx;try{ctx=new (window.AudioContext||window.webkitAudioContext)();log("AudioContext 建立，狀態="+ctx.state+" 取樣率="+ctx.sampleRate);ctx.resume().then(()=>log("resume 後狀態="+ctx.state))}catch(e){log("❌ AudioContext 失敗: "+e.message);return}
+  ctx.onstatechange=()=>log("AudioContext 狀態變成: "+ctx.state);
+  navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+    const tr=stream.getAudioTracks()[0];log("✅ 麥克風開啟: "+(tr&&tr.label)+" 設定="+JSON.stringify(tr&&tr.getSettings&&tr.getSettings()));
+    log("開麥克風後 AudioContext 狀態="+ctx.state);
+    if(ctx.state!=="running"){ctx.resume().then(()=>log("再 resume 後狀態="+ctx.state)).catch(e=>log("resume 失敗:"+e.message))}
+    const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),g=ctx.createGain();g.gain.value=0;
+    src.connect(node);node.connect(g);g.connect(ctx.destination);
+    const chunks=[];let n=0,peak=0;
+    node.onaudioprocess=ev=>{const d=new Float32Array(ev.inputBuffer.getChannelData(0));chunks.push(d);n++;const r=rmsOf(d);peak=Math.max(peak,r);$("#meter i").style.width=Math.min(100,r*600)+"%"};
+    res("🎤 請大聲唸「魚」");
+    setTimeout(()=>{log("1 秒時收到的音訊區塊數: "+n+(n===0?"（❌ 沒有聲音進來！）":""))},1000);
+    setTimeout(()=>{
+      node.onaudioprocess=null;stream.getTracks().forEach(t=>t.stop());
+      let L=0;for(const c of chunks)L+=c.length;const all=new Float32Array(L);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
+      log("方法A 結束：區塊 "+n+"，長度 "+(L/ctx.sampleRate).toFixed(2)+" 秒，最大音量 "+peak.toFixed(3)+(peak>.01?"（✅ 有聲音）":"（❌ 幾乎沒聲音）"));
+      if(L){lastPCM=all;lastSR=ctx.sampleRate}
+      $("#meter i").style.width="0";res(n?"錄好了，可以按 ④":"方法A 沒錄到聲音");ctx.close();
+    },3000);
+  }).catch(e=>log("❌ 麥克風錯誤: "+e.name+" "+e.message));
+};
+
+/* 方法 B：MediaRecorder（錄成檔案再解碼） */
+$("#b2").onclick=async()=>{
+  log("— ② 方法B 開始 —");
+  if(typeof MediaRecorder==="undefined"){log("❌ 沒有 MediaRecorder");return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});log("✅ 麥克風開啟");
+    const type=["audio/mp4","audio/webm;codecs=opus","audio/webm",""].find(t=>!t||MediaRecorder.isTypeSupported(t));log("錄音格式: "+(type||"預設"));
+    const mr=new MediaRecorder(stream,type?{mimeType:type}:undefined),parts=[];
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+    mr.onstop=async()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      const blob=new Blob(parts,{type:mr.mimeType||type});log("錄音檔大小: "+blob.size+" bytes");
+      try{
+        const ac=new (window.AudioContext||window.webkitAudioContext)();
+        const buf=await ac.decodeAudioData(await blob.arrayBuffer());
+        const d=buf.getChannelData(0);let peak=0;for(let i=0;i<d.length;i+=64)peak=Math.max(peak,Math.abs(d[i]));
+        log("✅ 解碼成功：長度 "+buf.duration.toFixed(2)+" 秒，取樣率 "+buf.sampleRate+"，最大值 "+peak.toFixed(3)+(peak>.02?"（✅ 有聲音）":"（❌ 幾乎沒聲音）"));
+        lastPCM=new Float32Array(d);lastSR=buf.sampleRate;res("錄好了，可以按 ④");ac.close();
+      }catch(e){log("❌ 解碼失敗: "+e.message)}
+    };
+    mr.start();res("🎤 請大聲唸「魚」");log("開始錄音…");
+    setTimeout(()=>mr.stop(),3000);
+  }catch(e){log("❌ 方法B 錯誤: "+e.name+" "+e.message)}
+};
+
+/* AI */
+const WK=`
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+env.allowLocalModels=false;
+let asr=null;
+onmessage=async e=>{const d=e.data;
+  try{
+    if(d.type==="load"){const t=performance.now();
+      asr=await pipeline("automatic-speech-recognition","Xenova/whisper-tiny",{progress_callback:p=>{if(p.status==="progress")postMessage({type:"prog",file:p.file,pct:Math.round(p.progress||0)});else if(p.status==="done")postMessage({type:"log",m:"下載完成: "+p.file})}});
+      postMessage({type:"log",m:"✅ AI 載入完成，花了 "+((performance.now()-t)/1000).toFixed(1)+" 秒"});
+      const t2=performance.now();await asr(new Float32Array(16000),{language:"chinese",task:"transcribe",max_new_tokens:3});
+      postMessage({type:"log",m:"暖身辨識完成，花了 "+((performance.now()-t2)/1000).toFixed(1)+" 秒"});postMessage({type:"ready"})}
+    if(d.type==="run"){const t=performance.now();const out=await asr(d.audio,{language:"chinese",task:"transcribe",max_new_tokens:10});
+      postMessage({type:"result",text:out&&out.text,sec:((performance.now()-t)/1000).toFixed(1)})}
+  }catch(err){postMessage({type:"log",m:"❌ AI 錯誤: "+(err&&err.message||err)})}
+};`;
+let W=null,ready=false,lastProg=0;
+$("#b3").onclick=()=>{
+  if(W){log("AI 已經在載入或已載入");return}
+  log("— ③ 載入 AI —");
+  try{W=new Worker(URL.createObjectURL(new Blob([WK],{type:"text/javascript"})),{type:"module"});log("背景工作建立成功")}catch(e){log("❌ 不能建立背景工作: "+e.message);return}
+  W.onerror=e=>log("❌ 背景工作錯誤: "+(e.message||"未知")+" "+(e.filename||"")+":"+(e.lineno||""));
+  W.onmessage=e=>{const d=e.data;
+    if(d.type==="prog"){const now=performance.now();if(now-lastProg>1500||d.pct>=100){lastProg=now;log("下載 "+d.file+" "+d.pct+"%")}res("AI 下載中 "+d.file+" "+d.pct+"%")}
+    else if(d.type==="log")log(d.m);
+    else if(d.type==="ready"){ready=true;res("✅ AI 準備好了，可以按 ④")}
+    else if(d.type==="result"){log("🤖 辨識結果: 「"+d.text+"」，花了 "+d.sec+" 秒");res("聽到：「"+(d.text||"")+"」（"+d.sec+" 秒）")}};
+  W.postMessage({type:"load"});res("AI 載入中…");
+};
+$("#b4").onclick=()=>{
+  if(!lastPCM){log("⚠️ 還沒有錄音，請先按 ① 或 ②");return}
+  if(!W||!ready){log("⚠️ AI 還沒準備好，請先按 ③ 並等它完成");return}
+  const a=to16k(lastPCM,lastSR);let p=0;for(let i=0;i<a.length;i++)p=Math.max(p,Math.abs(a[i]));if(p>0){const g=Math.min(8,.9/p);for(let i=0;i<a.length;i++)a[i]*=g}
+  log("— ④ 開始辨識（"+(a.length/16000).toFixed(1)+" 秒的錄音）—");res("🤖 辨識中…");
+  W.postMessage({type:"run",audio:a},[a.buffer]);
+};
+$("#cp").onclick=()=>{const t=$("#log").textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>res("已複製，貼給我就可以"),()=>{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove();res("已複製")})};
+</script>
+</body>
+</html>
