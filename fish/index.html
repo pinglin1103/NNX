@@ -279,6 +279,7 @@ const PRESETS={
   life:{name:"生活常用",w:"我 你 他 爸 媽 哥 姐 弟 妹 家 好 來 去 吃 喝 看 聽 說 走 跑 魚 鳥 狗 貓 牛 羊 草 車 門 書"},
   body:{name:"顏色・身體",w:"紅 黃 藍 綠 白 黑 手 腳 頭 眼 耳 鼻 牙 心 毛 皮 身 長 高 多 少 早 晚 冷 熱 開 關 左 右"},
   word:{name:"兩字語詞",w:"大魚 小魚 海洋 游泳 朋友 老師 同學 學校 快樂 謝謝 喜歡 早安 晚安 爸爸 媽媽 花園 太陽 月亮 天空 下雨 吃飯 上學 回家 公園 小狗 小貓 青蛙 蝴蝶 生日 唱歌"},
+  en:{name:"常用英文",w:"apple banana cat dog fish bird egg milk cake book pen bag red blue green yellow one two three four five sun moon star hand eye nose mouth boy girl"},
   custom:{name:"✏️ 自訂",w:""}
 };
 const DIFF=[{n:"簡單",chase:.38,flee:.35},{n:"普通",chase:.5,flee:.5},{n:"挑戰",chase:.64,flee:.62}];
@@ -434,13 +435,14 @@ function swimSound(k,dt){
 }
 function warnSound(){if(!S.sound||!AC)return;tone(150,.35,"sine",.12,.7);tone(110,.4,"triangle",.06,.8,.05)}
 let TW=null;
-function pickVoice(){try{const vs=speechSynthesis.getVoices();TW=vs.find(v=>/zh[-_]TW/i.test(v.lang)&&/Meijia|Mei-Jia|美佳|Hanhan|Yating|HsiaoChen|HsiaoYu|曉臻/i.test(v.name))||vs.find(v=>/zh[-_]TW/i.test(v.lang))||null}catch(e){}}
+let EN=null;
+function pickVoice(){try{const vs=speechSynthesis.getVoices();EN=vs.find(v=>/en[-_]US/i.test(v.lang)&&/Samantha|Google US|Aaron|Nicky/i.test(v.name))||vs.find(v=>/en[-_]US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;TW=vs.find(v=>/zh[-_]TW/i.test(v.lang)&&/Meijia|Mei-Jia|美佳|Hanhan|Yating|HsiaoChen|HsiaoYu|曉臻/i.test(v.name))||vs.find(v=>/zh[-_]TW/i.test(v.lang))||null}catch(e){}}
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 let TTSBUSY=false,ttsTimer=0;
 function ttsDone(){TTSBUSY=false;clearTimeout(ttsTimer);const m=$("#mic");if(m)m.style.opacity=""}
 function say(t,rate=.75){try{
   if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(t);u.lang="zh-TW";if(TW)u.voice=TW;u.rate=rate;
+  const u=new SpeechSynthesisUtterance(t);if(isEn(t)){u.lang="en-US";if(EN)u.voice=EN;u.rate=.8}else{u.lang="zh-TW";if(TW)u.voice=TW;u.rate=rate}
   TTSBUSY=true;const m=$("#mic");if(m)m.style.opacity=".5";
   u.onend=u.onerror=ttsDone;clearTimeout(ttsTimer);ttsTimer=setTimeout(ttsDone,700+[...t].length*700); // 保險：iOS 有時不送 onend
   speechSynthesis.speak(u)}catch(e){ttsDone()}}
@@ -457,7 +459,24 @@ function sylMatch(a,b){
   if(!S.strict){a=a.replace(/\d/g,"");b=b.replace(/\d/g,"")}
   return a===b;
 }
+/* 英文單字：用英文聽、英文唸、英文比對 */
+const isEn=w=>/^[A-Za-z][A-Za-z' -]*$/.test(String(w||"").trim());
+const EN_NUM={"0":"zero","1":"one","2":"two","3":"three","4":"four","5":"five","6":"six","7":"seven","8":"eight","9":"nine","10":"ten"};
+const EN_SAME=[["two","to","too"],["one","won"],["four","for"],["eight","ate"],["eye","i","aye"],["sun","son"],["red","read"],["blue","blew"],["sea","see"],["pear","pair"],["hi","high"],["no","know"],["bee","be"],["tea","t"],["mouth","mouse"]];
+function enWords(t){return String(t||"").toLowerCase().replace(/\b(10|[0-9])\b/g,d=>" "+EN_NUM[d]+" ").replace(/[^a-z' ]+/g," ").split(/\s+/).filter(Boolean)}
+function lev(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>[i]);for(let j=1;j<=n;j++)d[0][j]=j;
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+function heardOKen(target,heard){
+  const t=target.toLowerCase().trim(),ws=enWords(heard);if(!ws.length)return false;
+  if(ws.includes(t)||ws.join("").includes(t.replace(/\s+/g,"")))return true;
+  const g=EN_SAME.find(x=>x.includes(t));if(g&&ws.some(w=>g.includes(w)))return true;
+  if(S.strict)return false;
+  const tol=t.length>=6?2:t.length>=4?1:0; // 寬鬆：長一點的字可以差一兩個字母
+  return tol>0&&ws.some(w=>Math.abs(w.length-t.length)<=tol&&lev(w,t)<=tol);
+}
+function heardText(target,t){return isEn(target)?String(t||"").trim().replace(/[.!?。]+$/,""):normHeard(t)}
 function heardOK(target,heard){
+  if(isEn(target))return heardOKen(target,heard);
   const h=normHeard(heard);if(!h)return false;
   if(h.includes(target))return true;
   const T=[...target].map(readings),Hh=[...h].map(readings);
@@ -559,8 +578,9 @@ function drawFish(f,isP){
 }
 function drawLabel(f){
   const p=G.p,n=[...f.ch].length;
-  const fs=Math.round(n===1?clamp(f.r*.5,26,54):clamp(f.r*.95/n,22,46));
-  const w=n===1?fs*1.35:fs*n+fs*.5,h=fs*1.35;
+  const en=isEn(f.ch),fs=Math.round(en?clamp(f.r*.42,22,40):n===1?clamp(f.r*.5,26,54):clamp(f.r*.95/n,22,46));
+  ctx.font=`900 ${fs}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`;
+  const w=n===1&&!en?fs*1.35:ctx.measureText(f.ch).width+fs*.8,h=fs*1.35;
   // 字牌掛在魚身體下面
   const T=TIERS[f.tier-1],im=T&&T.img;
   const half=im?im.c.height*(f.r*2.5/Math.max(im.c.width,im.c.height))/2:f.r*.7;
@@ -825,9 +845,10 @@ function openRead(f){
   G.state="read";cur={f,tries:0,hint:false,done:false};tgt=null;musicLevel(0);
   f.vx=f.vy=0;
   $("#rWord").textContent=f.ch;
-  $("#rWord").style.fontSize=[...f.ch].length>2?"min(110px,18vh)":"";
+  const L=[...f.ch].length;
+  $("#rWord").style.fontSize=isEn(f.ch)?`min(${Math.round(150/Math.max(3,L)*1.9)}px,${Math.round(150/Math.max(3,L)*1.9/3.6)}vw,18vh)`:L>2?"min(110px,18vh)":"";
   $("#rWord").hidden=false;$("#rDone").hidden=true;$("#mic").hidden=false;
-  $("#rTip").textContent=f.ch.length>1?"唸出這個語詞，就能吃掉牠！":"唸出這個字，就能吃掉牠！";
+  $("#rTip").textContent=isEn(f.ch)?"用英文唸出來，就能吃掉牠！":f.ch.length>1?"唸出這個語詞，就能吃掉牠！":"唸出這個字，就能吃掉牠！";
   setStatus("");renderTries();
   if(useAI())aiInit();
   $("#read").hidden=false;SFX.pop();
@@ -871,7 +892,7 @@ onmessage=async e=>{
   const d=e.data;
   if(d.type==="load")load().catch(()=>{});
   if(d.type==="run"){
-    try{const asr=await load();const out=await asr(d.audio,{language:"chinese",task:"transcribe"});postMessage({type:"result",id:d.id,text:(out&&out.text)||""})}
+    try{const asr=await load();const out=await asr(d.audio,{language:d.lang||"chinese",task:"transcribe"});postMessage({type:"result",id:d.id,text:(out&&out.text)||""})}
     catch(err){postMessage({type:"result",id:d.id,text:"",err:String(err&&err.message||err)})}
   }
 };`;
@@ -895,7 +916,7 @@ function aiShow(){ // 唸讀卡片上顯示下載進度
   if(AI.err)setStatus("AI 載入失敗，請檢查網路後重新整理；或請老師判定 👇","bad");
   else if(!AI.ready&&AI.waiting)setStatus("🤖 AI 準備中 "+AI.pct+"%（第一次要下載，請稍等）");
 }
-function aiRun(audio){return new Promise(res=>{if(!AI.w){aiInit();if(!AI.w){res({text:"",err:"no worker"});return}}const id=++AI.id;AI.cb[id]=res;AI.w.postMessage({type:"run",id,audio},[audio.buffer])})}
+function aiRun(audio,lang){return new Promise(res=>{if(!AI.w){aiInit();if(!AI.w){res({text:"",err:"no worker"});return}}const id=++AI.id;AI.cb[id]=res;AI.w.postMessage({type:"run",id,audio,lang},[audio.buffer])})}
 
 // 錄音＋自動判斷「唸完了」
 const REC={on:false,ctx:null,stream:null,node:null,chunks:[],sr:48000,voiced:false,vStart:0,vEnd:0,t:0,floor:.004,timer:0,tok:0};
@@ -956,16 +977,17 @@ function recFinish(tok){
   const fc=cur;AI.busy=true;AI.waiting=!AI.ready;
   setStatus(AI.ready?"🤖 判斷中…":"🤖 AI 準備中 "+AI.pct+"%（第一次要下載，請稍等）");
   $("#mic").style.opacity=".5";
-  aiRun(out).then(r=>{
+  aiRun(out,isEn(fc.f.ch)?"english":"chinese").then(r=>{
     AI.busy=false;AI.waiting=false;$("#mic").style.opacity="";
     if(cur!==fc||!cur||cur.done)return;
     if(r.err&&!r.text){setStatus("AI 沒辦法判斷，再按 🎤 試一次；或請老師判定 👇","bad");return}
-    const heard=normHeard(r.text);
+    const heard=heardText(cur.f.ch,r.text);
     if(heardOK(cur.f.ch,r.text))success(false);
     else if(heard)fail(heard);
     else setStatus("沒聽清楚，再按 🎤 唸一次");
   });
 }
+function target0(){return cur&&cur.f?cur.f.ch:""}
 function startListen(isAuto){
   if(!cur||cur.done)return;
   if(useAI()){aiListen(isAuto);return}
@@ -974,7 +996,7 @@ function startListen(isAuto){
   if(TTSBUSY){setStatus("等老師唸完，再按 🎤");return}
   audioHold(true);
   const tok=++recTok,r=new SR();rec=r;
-  r.lang="zh-TW";r.continuous=false;
+  r.lang=isEn(target0())?"en-US":"zh-TW";r.continuous=false;
   r.interimResults=!IOS;r.maxAlternatives=IOS?1:5; // iPad/iPhone：用最簡單、最穩的設定
   let heard="",got=false,done=false,err="",started=false;const target=cur.f.ch;
   const finish=()=>{
@@ -994,7 +1016,7 @@ function startListen(isAuto){
     if(tok!==recTok)return;
     let fin=false;
     for(let i=0;i<e.results.length;i++){const res=e.results[i];if(res.isFinal)fin=true;
-      for(let k=0;k<res.length;k++){const t=res[k].transcript;if(k===0&&t)heard=normHeard(t)||heard;if(heardOK(target,t))got=true}}
+      for(let k=0;k<res.length;k++){const t=res[k].transcript;if(k===0&&t)heard=heardText(target,t)||heard;if(heardOK(target,t))got=true}}
     if(got||fin){finish();return}
     if(heard)setStatus("聽到：「"+heard+"」…");
   };
