@@ -373,11 +373,18 @@ function drawFish(f,isP){
 }
 function drawLabel(f){
   const p=G.p,n=[...f.ch].length;
-  const fs=Math.round(n===1?clamp(f.r*.66,26,72):clamp(f.r*1.25/n,22,60));
-  const x=f.x-f.dir*f.r*.12,y=f.y+Math.sin(G.t*2+f.wob)*2*U+f.r*.04;
+  const fs=Math.round(n===1?clamp(f.r*.5,26,54):clamp(f.r*.95/n,22,46));
   const w=n===1?fs*1.35:fs*n+fs*.5,h=fs*1.35;
+  // 字牌掛在魚身體下面
+  const T=TIERS[f.tier-1],im=T&&T.img;
+  const half=im?im.c.height*(f.r*2.5/Math.max(im.c.width,im.c.height))/2:f.r*.7;
+  const by=f.y+Math.sin(G.t*2+f.wob)*2*U, bot=by+half*.85;
+  const x=f.x+Math.sin(G.t*1.6+f.wob)*3*U;
+  const y=Math.min(H-h/2-4,bot+fs*.35+h/2);
   let border="rgba(20,50,80,.35)";
   if(S.hint){border=f.tier<p.tier?"#2fa36b":f.tier>p.tier?"#e0564f":"#9aa"}
+  ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(f.x,bot-half*.2);ctx.lineTo(x,y-h/2);ctx.stroke();
   ctx.fillStyle="rgba(255,255,255,.94)";ctx.strokeStyle=border;ctx.lineWidth=Math.max(3,fs*.12);
   ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-w/2,y-h/2,w,h,h/2);else ctx.rect(x-w/2,y-h/2,w,h);ctx.fill();ctx.stroke();
   ctx.fillStyle="#16324a";ctx.font=`900 ${fs}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`;
