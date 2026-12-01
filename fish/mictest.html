@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>麥克風測試 by NNX</title>
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
+<style>
+:root{--ink:#16324a;--muted:#5d7488;--line:#d9e6ee;--ok:#2fa36b;--bad:#e0564f;--sea:#1f6fa8}
+*{box-sizing:border-box}
+body{margin:0;background:#e9f5fb;color:var(--ink);font-family:"PingFang TC","Noto Sans TC",sans-serif;
+  padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 40px}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:26px;margin:4px 0 6px}
+p{margin:6px 0;line-height:1.5}
+.card{background:#fff;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.word{font-size:72px;font-weight:900;text-align:center;line-height:1.1}
+.btns{display:grid;gap:10px}
+button{font:inherit;font-size:19px;font-weight:700;border:0;border-radius:14px;padding:14px;background:var(--sea);color:#fff;cursor:pointer}
+button.sec{background:#eef3f6;color:var(--ink)}
+button:disabled{opacity:.5}
+#res{font-size:22px;font-weight:700;text-align:center;min-height:1.5em}
+#res.ok{color:var(--ok)}#res.bad{color:var(--bad)}
+#log{font:13px/1.45 ui-monospace,Menlo,monospace;background:#0f2233;color:#cfe8ff;border-radius:12px;padding:10px;white-space:pre-wrap;word-break:break-all;min-height:160px;max-height:50vh;overflow:auto}
+#meter{height:14px;background:#eef3f6;border-radius:999px;overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7ee0a8,#2fa36b)}
+.small{font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎤 麥克風測試</h1>
+  <p>請依序按下面的按鈕，每個按下去後<b>大聲唸「魚」</b>。全部試完後，<b>把整個畫面截圖</b>傳回來。</p>
+
+  <div class="card">
+    <div class="word">魚</div>
+    <div id="res"></div>
+  </div>
+
+  <div class="card btns">
+    <button id="t0" class="sec">⓪ 麥克風有沒有聲音（看綠色條會不會動）</button>
+    <div id="meter"><i></i></div>
+    <button id="t1">① 方法一：遊戲現在用的方式</button>
+    <button id="t2">② 方法二：最簡單的辨識</button>
+    <button id="t3">③ 方法三：先開麥克風，再辨識</button>
+    <button id="t4" class="sec">④ 方法四：一直聽（連續模式）</button>
+    <button id="stop" class="sec">⏹ 停止</button>
+  </div>
+
+  <div class="card">
+    <div class="small" id="env"></div>
+    <div id="log"></div>
+  </div>
+  <p class="small">這一頁只是測試，聲音不會被錄下來或傳到別的地方（辨識由 iPad/iPhone 內建的功能處理）。</p>
+</div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const T0=performance.now();
+function log(m){const t=((performance.now()-T0)/1000).toFixed(1);const el=$("#log");el.textContent+=`[${t}s] ${m}\n`;el.scrollTop=el.scrollHeight}
+function res(t,c){const r=$("#res");r.textContent=t;r.className=c||""}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const ua=navigator.userAgent;
+const iosV=((ua.match(/Version\/([\d.]+)/)||[])[1]?"Safari "+ua.match(/Version\/([\d.]+)/)[1]:(ua.match(/OS (\d+)_(\d+)/)||[])[0]||"");
+$("#env").textContent=`裝置：${/iPad|Macintosh/.test(ua)&&navigator.maxTouchPoints>1?"iPad":/iPhone/.test(ua)?"iPhone":"其他"} ${iosV}｜語音辨識：${window.SpeechRecognition?"SpeechRecognition":window.webkitSpeechRecognition?"webkitSpeechRecognition":"沒有"}｜主畫面App：${navigator.standalone?"是":"否"}`;
+log("UA: "+ua);
+addEventListener("error",e=>log("❗JS錯誤: "+e.message));
+
+/* 判斷是否唸對（同音也算） */
+function rd(c){try{return pinyinPro.pinyin(c,{multiple:true,type:"array",toneType:"none"})}catch(e){return[]}}
+function ok(heard){heard=String(heard||"");if(heard.includes("魚"))return true;const t=rd("魚");return [...heard].some(c=>rd(c).some(p=>t.includes(p)))}
+
+let rec=null,stream=null,ac=null,raf=0,watch=[];
+function clearWatch(){watch.forEach(clearTimeout);watch=[]}
+function stopAll(){
+  clearWatch();
+  if(rec){const r=rec;rec=null;try{r.abort()}catch(e){log("abort 例外: "+e.message)}}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  cancelAnimationFrame(raf);$("#meter i").style.width="0";
+  if(ac){try{ac.close()}catch(e){}ac=null}
+}
+
+/* ⓪ 麥克風音量 */
+$("#t0").onclick=async()=>{
+  stopAll();log("— ⓪ 測試麥克風音量 —");
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){log("沒有 getUserMedia");res("這個瀏覽器不能開麥克風","bad");return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});log("✅ 麥克風開啟成功");
+    ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+    const src=ac.createMediaStreamSource(stream),an=ac.createAnalyser();an.fftSize=512;src.connect(an);
+    const d=new Uint8Array(an.fftSize);let peak=0;
+    const tick=()=>{an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));peak=Math.max(peak,m);$("#meter i").style.width=Math.min(100,m/64*100)+"%";raf=requestAnimationFrame(tick)};tick();
+    res("對著 iPad 說話，綠色條應該會動");
+    watch.push(setTimeout(()=>{log("5 秒內最大音量: "+peak+(peak>8?"（有收到聲音 ✅）":"（幾乎沒聲音 ❌）"));stopAll()},5000));
+  }catch(e){log("❌ 麥克風錯誤: "+e.name+" "+e.message);res("麥克風打不開："+e.name,"bad")}
+};
+
+/* 共用：跑一次語音辨識 */
+function runSR(name,opt){
+  stopAll();log("— "+name+" —");
+  if(!SR){log("❌ 這個瀏覽器沒有語音辨識");res("沒有語音辨識功能","bad");return}
+  let r;
+  try{r=new SR()}catch(e){log("❌ new 失敗: "+e.message);return}
+  rec=r;r.lang="zh-TW";
+  r.interimResults=!!opt.interim;r.continuous=!!opt.continuous;r.maxAlternatives=opt.alts||1;
+  let got=false,started=false,ended=false;
+  ["audiostart","soundstart","speechstart","speechend","soundend","audioend","nomatch"].forEach(ev=>{r["on"+ev]=()=>log("事件: "+ev)});
+  r.onstart=()=>{started=true;log("事件: start（開始聽）");res("👂 請大聲唸「魚」")};
+  r.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){const R=e.results[i];
+      const alts=[];for(let k=0;k<R.length;k++)alts.push(R[k].transcript+"("+(R[k].confidence||0).toFixed(2)+")");
+      log((R.isFinal?"結果(最終): ":"結果(暫時): ")+alts.join(" / "));
+      for(let k=0;k<R.length;k++)if(ok(R[k].transcript))got=true}
+    if(got){res("✅ 聽懂了！唸對了","ok");if(!opt.continuous){try{r.stop()}catch(e){}}}
+  };
+  r.onerror=e=>{log("❗錯誤: "+e.error+(e.message?" "+e.message:""));res("錯誤："+e.error,"bad")};
+  r.onend=()=>{ended=true;log("事件: end（結束）");if(rec===r)rec=null;if(!got&&started)res("沒聽到「魚」，可以再試一次","bad")};
+  const go=()=>{try{r.start();log("呼叫 start() 成功，等待 start 事件…")}catch(e){log("❌ start() 例外: "+e.name+" "+e.message);res("start 失敗","bad")}};
+  if(opt.gum){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{log("✅ 先開麥克風成功，關掉後開始辨識");s.getTracks().forEach(t=>t.stop());setTimeout(go,300)}).catch(e=>{log("❌ 先開麥克風失敗: "+e.name);go()});
+  }else go();
+  watch.push(setTimeout(()=>{if(!started)log("⚠️ 3 秒了還沒收到 start 事件（可能卡住）")},3000));
+  watch.push(setTimeout(()=>{if(!ended&&rec===r){log("⏱ 8 秒到了，呼叫 stop()");try{r.stop()}catch(e){log("stop 例外: "+e.message)}}},8000));
+  watch.push(setTimeout(()=>{if(!ended){log("⚠️ stop 後 3 秒還沒 end 事件（卡住了），呼叫 abort()");try{r.abort()}catch(e){}if(rec===r)rec=null}},11000));
+}
+$("#t1").onclick=()=>runSR("① 方法一（暫時結果＋5個候選）",{interim:true,alts:5});
+$("#t2").onclick=()=>runSR("② 方法二（最簡單）",{interim:false,alts:1});
+$("#t3").onclick=()=>runSR("③ 方法三（先開麥克風）",{interim:false,alts:1,gum:true});
+$("#t4").onclick=()=>runSR("④ 方法四（連續模式）",{interim:true,continuous:true,alts:1});
+$("#stop").onclick=()=>{log("— 手動停止 —");stopAll();res("")};
+</script>
+</body>
+</html>
