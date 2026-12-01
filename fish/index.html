@@ -53,7 +53,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 .chain img{width:100%;height:46px;object-fit:contain;display:block}
 .chain div.me{background:#fff3c4;outline:3px solid var(--gold)}
 .chain b{position:absolute;left:4px;top:2px;font-size:11px;color:var(--muted)}
-@media (max-width:600px){.chain{grid-template-columns:repeat(6,1fr)}}
+
 #musBtn{pointer-events:auto;margin-left:auto;background:rgba(10,40,70,.45);color:#fff;width:52px;height:52px;border-radius:50%;font-size:24px}
 #musBtn.off{opacity:.5}
 #pauseBtn{pointer-events:auto;background:rgba(10,40,70,.45);color:#fff;width:52px;height:52px;border-radius:50%;font-size:24px}
@@ -114,6 +114,30 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
 #qrBox img,#qrBox canvas{display:block;width:min(300px,60vw)!important;height:auto!important}
 #qrUrl{font-size:14px;color:var(--muted);word-break:break-all;margin:6px 0;-webkit-user-select:all;user-select:all}
 .toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:rgba(10,40,70,.85);color:#fff;padding:10px 20px;border-radius:999px;font-size:20px;font-weight:700;z-index:9;pointer-events:none;transition:opacity .3s}
+/* 手機：開始畫面縮小，盡量一頁看完 */
+.layer{padding-top:calc(var(--safeTop,0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+@media (max-width:600px){
+  .layer{padding-left:10px;padding-right:10px}
+  .card{padding:14px 14px 16px;border-radius:20px}
+  .card h1{font-size:24px}
+  .card h1 small{font-size:11px;margin-top:2px}
+  .rules{grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0 4px}
+  .rules div{font-size:11.5px;padding:6px 3px;border-radius:12px;line-height:1.3}
+  .rules b{font-size:20px}
+  .chain{grid-template-columns:repeat(9,1fr);gap:3px;margin-top:8px}
+  .chain div{font-size:0;padding:2px 0;border-radius:8px}
+  .chain img{height:30px}
+  .chain b{font-size:9px;left:2px;top:0}
+  .chain div.me{outline-width:2px}
+  #start .note{font-size:12px;margin-top:4px}
+  .opts{gap:6px;margin-top:8px}
+  .lab{font-size:13px;min-width:4.2em}
+  .chip{padding:6px 11px;font-size:15px}
+  .row{gap:6px}
+  .big{font-size:24px;padding:11px;margin-top:14px;border-radius:18px;box-shadow:0 5px 0 #c47f0c}
+  .btn{font-size:15px;padding:8px 12px}
+  .warn{font-size:13px}
+}
 </style>
 </head>
 <body>
