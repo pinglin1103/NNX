@@ -27,15 +27,27 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 
 /* HUD */
 #hud{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;
-  padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));
+  padding:calc(var(--safeTop) + 10px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));
   pointer-events:none;color:#fff;font-weight:700;text-shadow:0 2px 4px rgba(0,0,0,.35);font-size:22px}
-#hud .pill{background:rgba(10,40,70,.35);border-radius:999px;padding:6px 14px;display:flex;align-items:center;gap:8px}
+#hud .pill{white-space:nowrap;flex-shrink:0;background:rgba(10,40,70,.35);border-radius:999px;padding:6px 14px;display:flex;align-items:center;gap:8px}
 #bar{flex:1;max-width:340px;height:16px;background:rgba(255,255,255,.3);border-radius:999px;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe07a,#f5b62e);transition:width .4s}
-#ladder{position:fixed;left:max(16px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 66px);display:flex;gap:2px;align-items:flex-end;background:rgba(10,40,70,.3);border-radius:14px;padding:4px 8px;pointer-events:none;max-width:calc(100% - 32px)}
+#ladder{position:fixed;left:max(16px,env(safe-area-inset-left,0px));top:calc(var(--safeTop) + 66px);display:flex;gap:2px;align-items:flex-end;background:rgba(10,40,70,.3);border-radius:14px;padding:4px 8px;pointer-events:none;max-width:calc(100% - 32px)}
 #ladder img{width:28px;height:28px;object-fit:contain;opacity:.55;transition:all .3s}
 #ladder img.s{opacity:1}
 #ladder img.me{width:46px;height:46px;opacity:1;filter:drop-shadow(0 0 4px #ffe07a) drop-shadow(0 0 2px #fff)}
+:root{--safeTop:env(safe-area-inset-top,0px)}
+/* 手機直放：上方列縮小、排行縮成一排塞得下 */
+@media (max-width:700px){
+  #hud{font-size:16px;gap:6px;padding-left:10px;padding-right:10px}
+  #hud .pill{padding:5px 9px;gap:4px}
+  #hud .pill.grow{flex:1 1 auto;flex-shrink:1;min-width:0}
+  #bar{display:none}
+  #musBtn,#pauseBtn{width:40px;height:40px;font-size:18px;flex-shrink:0}
+  #ladder{top:calc(var(--safeTop) + 66px);left:8px;right:8px;max-width:none;gap:1px;padding:3px 6px}
+  #ladder img{flex:1 1 0;min-width:0;width:auto;height:24px}
+  #ladder img.me{flex-grow:1.8;width:auto;height:36px}
+}
 .chain{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-top:12px}
 .chain div{background:#eef7fc;border-radius:12px;padding:4px 2px;text-align:center;font-size:13px;line-height:1.2;position:relative}
 .chain img{width:100%;height:46px;object-fit:contain;display:block}
@@ -108,7 +120,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
 <div id="hud" hidden>
   <div class="pill" id="hLives">❤️❤️❤️</div>
   <div class="pill">⭐ <span id="hScore">0</span></div>
-  <div class="pill" style="flex:1;max-width:420px">🐟 <div id="bar"><i></i></div> <span id="hEat">0/20</span></div>
+  <div class="pill grow" style="flex:1;max-width:420px">🐟 <div id="bar"><i></i></div> <span id="hEat">0/20</span></div>
   <button id="musBtn" aria-label="背景音樂">🎵</button>
   <button id="pauseBtn" aria-label="暫停">⏸</button>
 </div>
@@ -438,7 +450,7 @@ const bubbles=[],weeds=[];
 function resize(){
   DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);cv.style.width=W+"px";cv.style.height=H+"px";
-  U=Math.min(W,H)/768;TOP=124+(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat"))||0);
+  U=Math.min(W,H)/768;setSafeTop();TOP=hudBottom();
   weeds.length=0;for(let x=20;x<W;x+=rand(60,140))weeds.push({x,h:rand(60,160)*U,ph:rand(0,6),c:Math.random()<.5?"#2f9e6e":"#3cb37a"});
   buildBg();
   if(G&&G.p){G.p.x=clamp(G.p.x,0,W);G.p.y=clamp(G.p.y,TOP,H)}
@@ -657,16 +669,30 @@ function hurt(f){
   updHud();
   if(G.lives<=0)setTimeout(()=>endGame(false),500);
 }
+// iPhone/iPad Safari 有時回報的安全區域是 0，但畫面其實在狀態列底下：自己補上
+function setSafeTop(){
+  try{
+    const d=document.createElement("div");d.style.cssText="position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden";
+    document.body.appendChild(d);const env=d.offsetHeight;d.remove();
+    let v=env;
+    const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+    if(!env&&IOS&&!standalone){const phone=Math.min(screen.width,screen.height)<600;v=phone?(innerHeight>innerWidth?50:0):24}
+    document.documentElement.style.setProperty("--safeTop",v+"px");
+  }catch(e){}
+}
+function hudBottom(){const L=$("#ladder");if(L&&!L.hidden){const b=L.getBoundingClientRect().bottom;if(b>0)return b+6}
+  return (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safeTop"))||0)+(W<=700?96:124)}
 function renderLadder(){
   const L=$("#ladder");if(!G){L.hidden=true;return}
   L.hidden=false;L.innerHTML=TIERS.map(T=>`<img src="${T.src}" alt="${T.name}" class="${T.i===G.p.tier?"me":T.i<G.p.tier?"s":""}">`).join("");
+  requestAnimationFrame(()=>{TOP=hudBottom()});
 }
 function renderChain(){
   $("#chain").innerHTML=TIERS.map(T=>`<div class="${T.i===P0?"me":""}"><b>${T.i}</b><img src="${T.src}" alt="">${T.name}</div>`).join("");
 }
 function updHud(){
   if(!G)return;
-  $("#hLives").textContent=G.lives>0?"❤️".repeat(G.lives):"💔";
+  $("#hLives").textContent=G.lives>3?"❤️×"+G.lives:G.lives>0?"❤️".repeat(G.lives):"💔";
   $("#hScore").textContent=G.score;
   $("#hEat").textContent=G.eaten+"/"+S.target;
   $("#bar i").style.width=Math.min(100,G.eaten/S.target*100)+"%";
