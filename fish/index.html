@@ -196,7 +196,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <label class="sw"><input type="checkbox" id="oAuto"> 碰到魚就自動開始聽（iPad、iPhone 為了穩定，要手按 🎤）</label>
     <label class="sw"><input type="checkbox" id="oHint"> 魚的字框顯示顏色（綠框能吃、紅框危險）</label>
     <label class="sw"><input type="checkbox" id="oSound"> 音效</label>
-    <label class="sw"><input type="checkbox" id="oMusic"> 背景音樂（海洋輕音樂，唸字時會自動停）</label>
+    <label class="sw"><input type="checkbox" id="oMusic"> 背景音樂（活潑輕快的海洋音樂，唸字時會自動停）</label>
     <div class="row" style="margin-top:6px"><span class="lab">每條魚可試</span><div class="row" id="triesChips"></div></div>
     <div class="row" style="margin-top:6px"><span class="lab">生命</span><div class="row" id="livesChips"></div></div>
 
@@ -260,28 +260,33 @@ const SFX={
 };
 /* ---------- 背景音樂：程式即時演奏的海洋輕音樂（不用音樂檔） ---------- */
 const MUS={on:false,out:null,wet:null,timer:null,next:0,step:0,level:0,noise:null};
-const CHORDS=[ // Cmaj9 → Am7 → Fmaj7 → G6sus，慢慢循環
-  {bass:48,tones:[60,64,67,71,74]},{bass:45,tones:[57,60,64,67,72]},
-  {bass:41,tones:[57,60,65,69,72]},{bass:43,tones:[59,62,67,69,74]}];
+// 活潑輕快：8 小節循環（C F G C │ Am F G C），每小節 8 個八分音符
+const CHORDS=[
+  {root:48,tones:[60,64,67]},{root:41,tones:[60,65,69]},{root:43,tones:[59,62,67]},{root:48,tones:[60,64,67]},
+  {root:45,tones:[60,64,69]},{root:41,tones:[60,65,69]},{root:43,tones:[59,62,67]},{root:48,tones:[60,64,67]}];
+const _=null,MELODY=[
+  76,79,84,79,81,79,76,_,  77,81,84,81,79,77,76,_,  74,79,83,79,81,83,86,_,  84,_,79,76,72,_,_,_,
+  76,81,84,81,83,81,76,_,  77,81,84,86,84,81,77,_,  79,81,83,86,83,79,81,83, 84,_,88,_,84,_,_,_];
 const mf=n=>440*Math.pow(2,(n-69)/12);
-const BEAT=60/66,STEPS=16; // 每個和弦 16 個八分音符
+const BEAT=60/116,STEPS=8;
 function musicStart(){
   if(!AC||!S.music||MUS.on)return;
   MUS.on=true;
   const out=AC.createGain();out.gain.value=0;out.connect(AC.destination);MUS.out=out;
   // 回音（像在水裡）
   const dl=AC.createDelay(2),fb=AC.createGain(),lp=AC.createBiquadFilter();
-  dl.delayTime.value=BEAT*1.5;fb.gain.value=.32;lp.type="lowpass";lp.frequency.value=1800;
-  const wet=AC.createGain();wet.gain.value=.35;wet.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(out);MUS.wet=wet;
+  dl.delayTime.value=BEAT*.75;fb.gain.value=.22;lp.type="lowpass";lp.frequency.value=2600;
+  const wet=AC.createGain();wet.gain.value=.25;wet.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(out);MUS.wet=wet;
   // 海浪聲：濾過的雜訊，慢慢起伏
   try{
     const len=AC.sampleRate*4,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let last=0;
     for(let i=0;i<len;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5}
     const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
     const f=AC.createBiquadFilter();f.type="lowpass";f.frequency.value=420;
-    const g=AC.createGain();g.gain.value=.16;
-    const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=.09;lg.gain.value=.12;lfo.connect(lg);lg.connect(g.gain);
+    const g=AC.createGain();g.gain.value=.05;
+    const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=.09;lg.gain.value=.04;lfo.connect(lg);lg.connect(g.gain);
     src.connect(f);f.connect(g);g.connect(out);src.start();lfo.start();MUS.noise=[src,lfo];
+    const sb=AC.createBuffer(1,AC.sampleRate*.2,AC.sampleRate),sd=sb.getChannelData(0);for(let i=0;i<sd.length;i++)sd[i]=Math.random()*2-1;MUS.nbuf=sb;
   }catch(e){}
   MUS.next=AC.currentTime+.1;MUS.step=0;
   MUS.timer=setInterval(musicTick,120);
@@ -299,21 +304,38 @@ function mNote(freq,t,dur,type,vol,attack,toWet){
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+attack);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
   o.connect(g);g.connect(MUS.out);if(toWet)g.connect(MUS.wet);o.start(t);o.stop(t+dur+.05);
 }
+function shaker(t,vol){if(!MUS.nbuf)return;const src=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
+  src.buffer=MUS.nbuf;f.type="highpass";f.frequency.value=7000;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0008,t+.06);
+  src.connect(f);f.connect(g);g.connect(MUS.out);src.start(t);src.stop(t+.08)}
+function kick(t){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(48,t+.12);
+  g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(MUS.out);o.start(t);o.stop(t+.2)}
+function marimba(n,t,vol){mNote(mf(n),t,.42,"sine",vol,.004,true);mNote(mf(n)*4,t,.07,"sine",vol*.28,.002,false);mNote(mf(n)*2,t,.18,"triangle",vol*.18,.003,false)}
+function bloop(t){const o=AC.createOscillator(),g=AC.createGain();o.type="sine";o.frequency.setValueAtTime(380,t);o.frequency.exponentialRampToValueAtTime(1100,t+.11);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g);g.connect(MUS.wet);g.connect(MUS.out);o.start(t);o.stop(t+.18)}
 function musicTick(){
   if(!MUS.on)return;
-  while(MUS.next<AC.currentTime+.6){
-    const t=MUS.next,st=MUS.step,ch=CHORDS[Math.floor(st/STEPS)%CHORDS.length],i=st%STEPS;
-    if(i===0){ // 和弦長音（柔和的 pad）＋低音
-      ch.tones.slice(0,4).forEach((n,k)=>{mNote(mf(n),t,BEAT*STEPS/2+1.5,"sine",.045,1.6,false);mNote(mf(n)*1.003,t,BEAT*STEPS/2+1.5,"triangle",.018,1.8,false)});
-      mNote(mf(ch.bass),t,BEAT*7,"sine",.09,.6,false);
+  const E=BEAT/2;
+  while(MUS.next<AC.currentTime+.4){
+    const t=MUS.next,st=MUS.step,bar=Math.floor(st/STEPS),i=st%STEPS,ch=CHORDS[bar%CHORDS.length];
+    const loop=Math.floor(bar/CHORDS.length),sw=(i%2)?E*.12:0,tt=t+sw; // 一點點搖擺感
+    // 低音：蹦蹦跳跳
+    if(i===0)mNote(mf(ch.root),tt,E*.9,"triangle",.13,.005,false);
+    if(i===3)mNote(mf(ch.root+7),tt,E*.7,"triangle",.09,.005,false);
+    if(i===4)mNote(mf(ch.root+12),tt,E*.8,"triangle",.11,.005,false);
+    if(i===6)mNote(mf(ch.root+7),tt,E*.7,"triangle",.09,.005,false);
+    // 烏克麗麗式的和弦（反拍）
+    if(i%2===1)ch.tones.forEach((n,k)=>mNote(mf(n),tt+k*.012,.16,"triangle",.022,.004,false));
+    // 節奏：輕輕的大鼓＋沙鈴
+    if(i===0||i===4)kick(t);
+    shaker(tt,i%2?.05:.025);
+    // 旋律：第 1、3、4 輪唱主旋律，第 2 輪換成高八度的小鈴聲點綴
+    const m=MELODY[(bar%CHORDS.length)*STEPS+i];
+    if(m!=null){
+      if(loop%4!==1)marimba(m,tt,.085);
+      else if(i%2===0)marimba(m+12,tt,.04);
     }
-    if(i===8)mNote(mf(ch.bass+7),t,BEAT*6,"sine",.06,.6,false);
-    // 鈴聲般的旋律：隨機挑和弦音，有時休息
-    if(i%2===0?Math.random()<.55:Math.random()<.18){
-      const n=ch.tones[Math.floor(Math.random()*ch.tones.length)]+12*(Math.random()<.3?1:0);
-      mNote(mf(n),t,1.6,"sine",.05,.01,true);mNote(mf(n)*2,t,.6,"sine",.012,.01,true);
-    }
-    MUS.next+=BEAT/2;MUS.step++;
+    if(i===0&&Math.random()<.25)bloop(t+E*(2+Math.floor(Math.random()*4)));
+    MUS.next+=E;MUS.step++;
   }
 }
 function setMusic(on){S.music=on;save();$("#musBtn").classList.toggle("off",!on);
