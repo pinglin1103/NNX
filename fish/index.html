@@ -79,6 +79,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 #rStatus.ok{color:var(--ok)}#rStatus.bad{color:var(--bad)}
 #tries{font-size:22px;letter-spacing:4px}
 .rbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+#read.nomic .teacher{border-top:0;padding-top:4px}#read.nomic .teacher button{font-size:24px;padding:14px 22px}
 .teacher{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}
 .teacher button{padding:8px 14px;border-radius:12px;font-weight:700;font-size:16px}
 .tOk{background:#dff5e9;color:#1d7449}.tNo{background:#fde3e1;color:#a8342e}
@@ -197,6 +198,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <label class="sw"><input type="checkbox" id="oAuto"> 碰到魚就自動開始聽（iPad、iPhone 為了穩定，要手按 🎤）</label>
     <label class="sw"><input type="checkbox" id="oHint"> 魚的字框顯示顏色（綠框能吃、紅框危險）</label>
     <label class="sw"><input type="checkbox" id="oSound"> 音效</label>
+    <label class="sw"><input type="checkbox" id="oNomic"> 不用麥克風：孩子唸給老師聽，老師按「唸對了」（iPad 麥克風不穩時用）</label>
     <label class="sw"><input type="checkbox" id="oMusic"> 背景音樂（活潑輕快的海洋音樂，唸字時會自動停）</label>
     <div class="row" style="margin-top:6px"><span class="lab">每條魚可試</span><div class="row" id="triesChips"></div></div>
     <div class="row" style="margin-top:6px"><span class="lab">生命</span><div class="row" id="livesChips"></div></div>
@@ -238,7 +240,7 @@ const PRESETS={
 };
 const DIFF=[{n:"簡單",chase:.38,flee:.35},{n:"普通",chase:.5,flee:.5},{n:"挑戰",chase:.64,flee:.62}];
 const TARGETS=[10,20,30];
-const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,tries:3,lives:3,rmw:true};
+const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,tries:3,lives:3,rmw:true};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem("nnxfish")||"{}"))}catch(e){}
 function save(){try{localStorage.setItem("nnxfish",JSON.stringify(S))}catch(e){}}
@@ -249,10 +251,18 @@ function words(){const w=parseWords(S.set==="custom"?S.custom:PRESETS[S.set].w);
 
 /* ---------- 聲音 ---------- */
 let AC=null;
-function unlockAudio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=="running"&&!MICON)AC.resume()}catch(e){}}
+function unlockAudio(){try{if(MICON)return;if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=="running")AC.resume();if(S.music&&!MUS.on&&G&&(G.state==="play"||G.state==="pause")){musicStart();musicLevel(G.state==="pause"?.15:.5)}}catch(e){}}
 function tone(f,d,type="sine",v=.15,slide=0,delay=0){if(!S.sound||!AC)return;try{const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(f*slide,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
 let MICON=false; // 麥克風開著時，把音樂和音效整個暫停，讓 iPad 專心聽
-function audioHold(on){MICON=on;try{if(!AC)return;if(on){if(AC.state==="running")AC.suspend()}else if(AC.state!=="running")AC.resume()}catch(e){}}
+function audioHold(on){MICON=on;try{
+  if(on){
+    if(!AC)return;
+    if(IOS){ // iPad/iPhone：整個關掉音訊，把聲音通道完全讓給麥克風
+      MUS.on=false;clearInterval(MUS.timer);MUS.out=null;MUS.wet=null;MUS.noise=null;SWIM.g=null;SWIM.f=null;
+      const a=AC;AC=null;try{a.close()}catch(e){}
+    }else if(AC.state==="running")AC.suspend();
+  }else if(AC&&AC.state!=="running")AC.resume();
+}catch(e){}}
 const SFX={
   eat(){tone(520,.12,"square",.08);tone(780,.15,"square",.08,0,.1);tone(1040,.2,"square",.07,0,.2)},
   ok(){tone(660,.1,"triangle",.2);tone(880,.18,"triangle",.2,0,.1)},
@@ -673,7 +683,9 @@ function openRead(f){
   $("#rTip").textContent=f.ch.length>1?"唸出這個語詞，就能吃掉牠！":"唸出這個字，就能吃掉牠！";
   setStatus("");renderTries();
   $("#read").hidden=false;SFX.pop();
-  if(!SR)setStatus("這台裝置不能聽，請唸給老師聽，老師按下面判定 👇");
+  const noMic=!SR||S.nomic||MICFAILS>=2;
+  $("#mic").hidden=noMic;$("#read").classList.toggle("nomic",noMic);
+  if(noMic)setStatus(MICFAILS>=2&&SR&&!S.nomic?"麥克風一直沒反應，先改成唸給老師聽 👇（可到設定調整）":"大聲唸給老師聽，老師按下面的按鈕 👇");
   else if(S.auto&&!IOS)setTimeout(()=>{if(cur&&!cur.done&&G.state==="read")startListen(true)},450);
   else setStatus("按 🎤 開始唸");
 }
@@ -681,7 +693,7 @@ function renderTries(){$("#tries").textContent=cur?"🐟".repeat(Math.max(0,S.tr
 function setStatus(t,c){const s=$("#rStatus");s.textContent=t;s.className=c||""}
 function micUI(on){const m=$("#mic");m.classList.toggle("on",on);m.innerHTML=on?"<span>👂</span>聽你唸…":"<span>🎤</span>按我唸"}
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-let recTok=0,recTimers=[],recBusyUntil=0;
+let MICFAILS=0,recTok=0,recTimers=[],recBusyUntil=0;
 function clearRecTimers(){recTimers.forEach(clearTimeout);recTimers=[]}
 // 完全放掉辨識器（iOS 上沒放乾淨，下一次就會卡住）
 function stopListen(){
@@ -697,7 +709,10 @@ function startListen(isAuto){
   if(rec){if(rec._finish){try{rec.stop()}catch(e){}clearRecTimers();recTimers.push(setTimeout(rec._finish,900))}return}
   const wait=recBusyUntil-Date.now();
   if(wait>0){setStatus("準備中…");recTimers.push(setTimeout(()=>startListen(isAuto),wait));return}
-  try{speechSynthesis.cancel()}catch(e){}
+  try{if(speechSynthesis.speaking||speechSynthesis.pending){cur.ttsWait=(cur.ttsWait||0)+1;
+    if(cur.ttsWait<8){setStatus("準備中…");recTimers.push(setTimeout(()=>startListen(isAuto),300));return}
+    speechSynthesis.cancel()}}catch(e){}
+  cur.ttsWait=0;
   audioHold(true);
   const tok=++recTok,r=new SR();rec=r;
   r.lang="zh-TW";r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
@@ -712,7 +727,7 @@ function startListen(isAuto){
   };
   r._finish=finish;
   micUI(true);setStatus("準備中…");
-  r.onstart=()=>{if(tok!==recTok)return;recOn=true;setStatus("請大聲唸出來 📣（唸完可以再按一下）")};
+  r.onstart=()=>{if(tok!==recTok)return;recOn=true;MICFAILS=0;setStatus("請大聲唸出來 📣（唸完可以再按一下）")};
   r.onresult=e=>{
     if(tok!==recTok)return;
     let fin=false;
@@ -732,7 +747,7 @@ function startListen(isAuto){
   r.onend=()=>{if(tok===recTok)finish()};
   try{r.start()}catch(e){done=true;stopListen();setStatus("再按一次 🎤 試試看");return}
   // 保險：3 秒還沒開始 → 放掉重來；最多聽 7 秒 → 自動結束判斷
-  recTimers.push(setTimeout(()=>{if(tok===recTok&&!recOn){done=true;stopListen();setStatus(isAuto?"按 🎤 開始唸":"麥克風沒有反應，再按一次 🎤；一直不行就請老師判定")}},3000));
+  recTimers.push(setTimeout(()=>{if(tok===recTok&&!recOn){done=true;stopListen();if(!isAuto)MICFAILS++;setStatus(isAuto?"按 🎤 開始唸":"麥克風沒有反應，再按一次 🎤；一直不行就請老師判定")}},3000));
   recTimers.push(setTimeout(()=>{if(tok===recTok){try{r.stop()}catch(e){}recTimers.push(setTimeout(finish,1200))}},7000));
 }
 function fail(heard){
@@ -842,7 +857,7 @@ function buildMenu(){
 function toast(t){const e=$("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,1800)}
 function go(){
   unlockAudio();
-  try{speechSynthesis.speak(new SpeechSynthesisUtterance(""))}catch(e){} // iPad 解鎖朗讀
+
   $("#start").hidden=true;$("#over").hidden=true;$("#pause").hidden=true;$("#hud").hidden=false;
   newGame();last=performance.now();
   if(S.music){musicStart();musicLevel(.5)}$("#musBtn").classList.toggle("off",!S.music);
@@ -855,20 +870,20 @@ $("#resume").onclick=()=>{$("#pause").hidden=true;musicLevel(.5);if(G){G.state="
 $("#mic").onclick=()=>{unlockAudio();startListen(false)};
 $("#hintBtn").onclick=()=>{if(!cur||cur.done)return;stopListen();cur.hint=true;say(cur.f.ch);setStatus("聽完跟著唸，再按 🎤")};
 $("#letGo").onclick=()=>{if(cur&&!cur.done)release(cur.tries>0||cur.hint)};
-$("#tOk").onclick=()=>success(true);
+$("#tOk").onclick=()=>{success(true);setTimeout(unlockAudio,400)};
 $("#tNo").onclick=()=>{stopListen();fail("")};
 
 // 設定
 function openSettings(){
   $("#custom").value=parseWords(S.custom).join(" ");
-  $("#oStrict").checked=S.strict;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;$("#oMusic").checked=S.music;
+  $("#oStrict").checked=S.strict;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;$("#oMusic").checked=S.music;$("#oNomic").checked=S.nomic;
   chips("#triesChips",[[2,"2 次"],[3,"3 次"],[4,"4 次"]],()=>S.tries,v=>S.tries=v);
   chips("#livesChips",[[3,"3 條命"],[5,"5 條命"],[9,"9 條命"]],()=>S.lives,v=>S.lives=v);
   $("#settings").hidden=false;
 }
 function readSettings(){
   S.custom=parseWords($("#custom").value).join(" ");
-  S.strict=$("#oStrict").checked;S.auto=$("#oAuto").checked;S.hint=$("#oHint").checked;S.sound=$("#oSound").checked;if(S.music!==$("#oMusic").checked)setMusic($("#oMusic").checked);
+  S.strict=$("#oStrict").checked;S.auto=$("#oAuto").checked;S.hint=$("#oHint").checked;S.sound=$("#oSound").checked;if(S.music!==$("#oMusic").checked)setMusic($("#oMusic").checked);S.nomic=$("#oNomic").checked;
   if(S.set==="custom"&&!S.custom)S.set="num";
   save();
 }
@@ -878,7 +893,7 @@ function copy(t,msg){
 }
 function fallbackCopy(t,done){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");done()}catch(e){prompt("請複製：",t)}a.remove()}
 $("#setBtn").onclick=openSettings;
-["#oStrict","#oAuto","#oHint","#oSound","#oMusic"].forEach(s=>$(s).onchange=readSettings);
+["#oStrict","#oAuto","#oHint","#oSound","#oMusic","#oNomic"].forEach(s=>$(s).onchange=readSettings);
 $("#closeSet").onclick=()=>{readSettings();$("#settings").hidden=true;buildMenu()};
 $("#useCustom").onclick=()=>{readSettings();if(!S.custom){toast("先輸入字詞喔");return}S.set="custom";save();$("#settings").hidden=true;buildMenu();go()};
 $("#shareCustom").onclick=()=>{readSettings();if(!S.custom){toast("先輸入字詞喔");return}
