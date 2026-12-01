@@ -385,6 +385,7 @@ function drawLabel(f){
   if(S.hint){border=f.tier<p.tier?"#2fa36b":f.tier>p.tier?"#e0564f":"#9aa"}
   ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=2;
   ctx.beginPath();ctx.moveTo(f.x,bot-half*.2);ctx.lineTo(x,y-h/2);ctx.stroke();
+  f.tag={x,y,w,h}; // 碰到字牌也算碰到魚
   ctx.fillStyle="rgba(255,255,255,.94)";ctx.strokeStyle=border;ctx.lineWidth=Math.max(3,fs*.12);
   ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-w/2,y-h/2,w,h,h/2);else ctx.rect(x-w/2,y-h/2,w,h);ctx.fill();ctx.stroke();
   ctx.fillStyle="#16324a";ctx.font=`900 ${fs}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`;
@@ -472,7 +473,9 @@ function update(dt){
   if(G.state==="play")for(const f of G.fish){
     if(f.eatT!=null||!f.entered)continue;
     const d=Math.hypot(p.x-f.x,p.y-f.y);
-    if(d>(p.r+f.r)*.72)continue;
+    let tagHit=false;
+    if(f.tag){const t=f.tag,cx=clamp(p.x,t.x-t.w/2,t.x+t.w/2),cy=clamp(p.y,t.y-t.h/2,t.y+t.h/2);tagHit=Math.hypot(p.x-cx,p.y-cy)<p.r*.7}
+    if(d>(p.r+f.r)*.72&&!tagHit)continue;
     if(f.tier<p.tier){if(f.cool<=0){openRead(f);break}}
     else if(f.tier>p.tier){if(p.inv<=0){hurt(f);break}}
     else{const a=Math.atan2(p.y-f.y,p.x-f.x);p.vx+=Math.cos(a)*150*U;p.vy+=Math.sin(a)*150*U;f.vx-=Math.cos(a)*100*U;f.vy-=Math.sin(a)*100*U}
