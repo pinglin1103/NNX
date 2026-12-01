@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="../shizi/apple-touch-icon.png">
 <title>大魚吃小魚 唸讀遊戲 by NNX</title>
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 :root{
   --ink:#16324a; --sea:#1f6fa8; --sea2:#7fd3f0; --card:#fffdf8; --line:#d9e6ee;
@@ -101,6 +102,9 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
 .prompt b{display:block;margin-bottom:2px}
 .sw{display:flex;align-items:center;gap:10px;font-size:17px;padding:4px 0}
 .sw input{width:24px;height:24px}
+#qrBox{display:inline-block;background:#fff;padding:14px;border-radius:16px;border:2px solid var(--line);margin:8px auto}
+#qrBox img,#qrBox canvas{display:block;width:min(300px,60vw)!important;height:auto!important}
+#qrUrl{font-size:14px;color:var(--muted);word-break:break-all;margin:6px 0;-webkit-user-select:all;user-select:all}
 .toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:rgba(10,40,70,.85);color:#fff;padding:10px 20px;border-radius:999px;font-size:20px;font-weight:700;z-index:9;pointer-events:none;transition:opacity .3s}
 </style>
 </head>
@@ -136,6 +140,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <button class="big" id="goBtn">開始</button>
     <div class="row" style="justify-content:center;margin-top:14px">
       <button class="btn" id="setBtn">⚙️ 老師設定：自訂字詞・換魚圖</button>
+      <button class="btn" id="qrBtn">📱 遊戲 QR 碼</button>
     </div>
   </div>
 </div>
@@ -207,6 +212,21 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <button class="btn" id="clrImgs" style="margin-top:6px">🗑 清除上傳的背景</button>
 
     <button class="big" id="closeSet">完成</button>
+  </div>
+</div>
+
+<!-- QR 碼 -->
+<div class="layer" id="qr" hidden style="z-index:8">
+  <div class="card" style="text-align:center;width:min(440px,100%)">
+    <h1 style="font-size:28px" id="qrTitle">📱 掃描 QR 碼</h1>
+    <p class="note" id="qrNote" style="margin-top:0"></p>
+    <div id="qrBox"></div>
+    <div id="qrUrl"></div>
+    <div class="row" style="justify-content:center;margin-top:8px">
+      <button class="btn pri" id="qrCopy">🔗 再複製一次</button>
+      <button class="btn" id="qrSave">💾 存 QR 圖</button>
+    </div>
+    <button class="big" id="qrClose" style="font-size:24px;padding:12px">關閉</button>
   </div>
 </div>
 
@@ -797,7 +817,20 @@ $("#setBtn").onclick=openSettings;
 $("#closeSet").onclick=()=>{readSettings();$("#settings").hidden=true;buildMenu()};
 $("#useCustom").onclick=()=>{readSettings();if(!S.custom){toast("先輸入字詞喔");return}S.set="custom";save();$("#settings").hidden=true;buildMenu();go()};
 $("#shareCustom").onclick=()=>{readSettings();if(!S.custom){toast("先輸入字詞喔");return}
-  copy(location.origin+location.pathname+"#w="+encodeURIComponent(parseWords(S.custom).join(",")),"已複製分享連結")};
+  const u=location.origin+location.pathname+"#w="+encodeURIComponent(parseWords(S.custom).join(","));
+  copy(u,"已複製分享連結");showQR(u,"📱 自訂字詞 QR 碼","學生掃了就會直接玩這些字："+parseWords(S.custom).slice(0,12).join("、")+(parseWords(S.custom).length>12?"…":""))};
+function showQR(u,title,note){
+  $("#qrTitle").textContent=title;$("#qrNote").textContent=note||"";$("#qrUrl").textContent=u;
+  const box=$("#qrBox");box.innerHTML="";
+  if(window.QRCode){try{new QRCode(box,{text:u,width:600,height:600,correctLevel:QRCode.CorrectLevel.M})}catch(e){box.textContent="QR 碼產生失敗"}}
+  else box.textContent="QR 碼載入失敗，請檢查網路";
+  $("#qr").hidden=false;$("#qr").dataset.url=u;
+}
+$("#qrBtn").onclick=()=>{const u=location.origin+location.pathname;copy(u,"已複製遊戲連結");showQR(u,"📱 大魚吃小魚 QR 碼","學生用 iPad 相機掃描就能玩")};
+$("#qrCopy").onclick=()=>copy($("#qr").dataset.url,"已複製連結");
+$("#qrClose").onclick=()=>{$("#qr").hidden=true};
+$("#qrSave").onclick=()=>{const c=$("#qrBox canvas"),i=$("#qrBox img");const src=(i&&i.src&&i.src.startsWith("data:"))?i.src:(c?c.toDataURL("image/png"):"");if(!src)return;
+  const a=document.createElement("a");a.href=src;a.download="大魚吃小魚-QR.png";document.body.appendChild(a);a.click();a.remove();toast("iPad 上也可以長按 QR 碼「儲存影像」")};
 $("#clrImgs").onclick=()=>{if(!confirm("確定清除上傳的背景？"))return;for(const k of Object.keys(IMG)){IMG[k].forEach(o=>o.db&&dbDel(o.id));IMG[k]=IMG[k].filter(o=>!o.db)}buildBg();renderImgSlots()};
 
 addEventListener("resize",resize);
