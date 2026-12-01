@@ -91,15 +91,6 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 
 /* settings */
 textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px solid var(--line);border-radius:14px;padding:10px;-webkit-user-select:text;user-select:text}
-.imgs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
-.imgs figure{margin:0;position:relative;width:84px;height:84px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:12px;overflow:hidden;border:2px solid var(--line)}
-.imgs img{width:100%;height:100%;object-fit:contain}
-.imgs figure button{position:absolute;font-size:13px;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;padding:2px 6px}
-.imgs .del{top:3px;right:3px}.imgs .flip{bottom:3px;left:3px}
-.up{display:inline-flex;align-items:center;gap:6px;background:var(--sea);color:#fff;border-radius:12px;padding:8px 14px;font-weight:700;font-size:16px;cursor:pointer}
-.up input{display:none}
-.prompt{background:#f4f8fb;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.5;margin:6px 0}
-.prompt b{display:block;margin-bottom:2px}
 .sw{display:flex;align-items:center;gap:10px;font-size:17px;padding:4px 0}
 .sw input{width:24px;height:24px}
 #qrBox{display:inline-block;background:#fff;padding:14px;border-radius:16px;border:2px solid var(--line);margin:8px auto}
@@ -139,7 +130,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <div class="warn" id="srWarn" hidden></div>
     <button class="big" id="goBtn">開始</button>
     <div class="row" style="justify-content:center;margin-top:14px">
-      <button class="btn" id="setBtn">⚙️ 老師設定：自訂字詞・換魚圖</button>
+      <button class="btn" id="setBtn">⚙️ 老師設定：自訂字詞</button>
       <button class="btn" id="qrBtn">📱 遊戲 QR 碼</button>
     </div>
   </div>
@@ -204,12 +195,6 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <label class="sw"><input type="checkbox" id="oSound"> 音效</label>
     <div class="row" style="margin-top:6px"><span class="lab">每條魚可試</span><div class="row" id="triesChips"></div></div>
     <div class="row" style="margin-top:6px"><span class="lab">生命</span><div class="row" id="livesChips"></div></div>
-
-    <h2>🌊 海底背景（Gemini 生圖）</h2>
-    <p class="note" style="margin-top:0">18 種海洋生物的圖已經內建。想換海底背景：複製下面的提示詞到 Gemini 生圖 → 長按圖片「儲存到照片」→ 在這裡上傳。</p>
-    <div id="prompts"></div>
-    <div id="imgSlots"></div>
-    <button class="btn" id="clrImgs" style="margin-top:6px">🗑 清除上傳的背景</button>
 
     <button class="big" id="closeSet">完成</button>
   </div>
@@ -300,106 +285,15 @@ function heardOK(target,heard){
 }
 
 /* ---------- 圖片（Gemini） ---------- */
-const IMG={bg:[]}; // {id,c,url,db}
 // 18 種大小（圖：fish/img/，由老師的 Gemini 圖鑑裁切）。face：L＝頭朝左、R＝頭朝右、F＝正面
 const TIERS=[["guppy","孔雀魚","L"],["clown","小丑魚","L"],["tang","藍倒吊","L"],["puffer","河豚","F"],["mandarin","青蛙魚","L"],["seahorse","海馬","L"],["octopus","章魚","F"],["starfish","海星","F"],["dolphin","海豚","L"],["turtle","海龜","R"],["hammer","雙髻鯊","F"],["angler","鮟鱇魚","L"],["manta","鬼蝠魟","F"],["whaleshark","鯨鯊","L"],["narwhal","獨角鯨","L"],["jelly","水母","F"],["squid","魷魚","F"],["whale","藍鯨","L"]]
   .map((a,i)=>({i:i+1,key:a[0],name:a[1],face:a[2],src:`img/t${String(i+1).padStart(2,"0")}-${a[0]}.png`,img:null}));
 const NT=TIERS.length,P0=3;
-const KIND_NAME={bg:"🌊 海底背景"};
-const PROMPTS={
-  bg:"明亮可愛的卡通海底世界背景，藍綠色海水、陽光從水面照下來、底部有沙地、珊瑚和海草，兒童繪本風格，橫式 16:9，畫面中間大部分留空（只有海水），不要有魚，不要任何文字。"
-};
-function removeBg(c){
-  const x=c.getContext("2d"),w=c.width,h=c.height,d=x.getImageData(0,0,w,h),a=d.data;
-  const cs=[[0,0],[w-1,0],[0,h-1],[w-1,h-1]].map(([px,py])=>(py*w+px)*4);
-  if(cs.every(i=>a[i+3]<30))return; // 已經是透明背景
-  const seen=new Uint8Array(w*h),st=[];
-  const near=i=>{
-    if(a[i+3]<30)return true;
-    const r=a[i],g=a[i+1],b=a[i+2];
-    if(Math.min(r,g,b)>222&&Math.max(r,g,b)-Math.min(r,g,b)<26)return true;
-    return cs.some(k=>a[k+3]>200&&Math.abs(r-a[k])+Math.abs(g-a[k+1])+Math.abs(b-a[k+2])<54);
-  };
-  for(let px=0;px<w;px++){st.push(px,(h-1)*w+px)}
-  for(let py=0;py<h;py++){st.push(py*w,py*w+w-1)}
-  while(st.length){
-    const p=st.pop();if(seen[p])continue;seen[p]=1;
-    const i=p*4;if(!near(i))continue;
-    a[i+3]=0;const px=p%w,py=(p-px)/w;
-    if(px>0)st.push(p-1);if(px<w-1)st.push(p+1);if(py>0)st.push(p-w);if(py<h-1)st.push(p+w);
-  }
-  // 邊緣柔化
-  for(let p=0;p<w*h;p++){const i=p*4;if(a[i+3]===0)continue;const px=p%w;
-    if((px>0&&a[i-1]===0)||(px<w-1&&a[i+7]===0)||(p>=w&&a[i-w*4+3]===0)||(p<w*(h-1)&&a[i+w*4+3]===0))a[i+3]=Math.min(a[i+3],150)}
-  x.putImageData(d,0,0);
-}
-function cropAlpha(c){
-  const x=c.getContext("2d"),w=c.width,h=c.height,a=x.getImageData(0,0,w,h).data;
-  let x0=w,y0=h,x1=-1,y1=-1;
-  for(let y=0;y<h;y++)for(let X=0;X<w;X++)if(a[(y*w+X)*4+3]>40){if(X<x0)x0=X;if(X>x1)x1=X;if(y<y0)y0=y;if(y>y1)y1=y}
-  if(x1<0)return c;
-  const o=document.createElement("canvas");o.width=x1-x0+1;o.height=y1-y0+1;o.getContext("2d").drawImage(c,-x0,-y0);return o;
-}
-function procImage(im,kind,rmw){
-  const MAX=kind==="bg"?1800:420,s=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
-  let c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.naturalWidth*s));c.height=Math.max(1,Math.round(im.naturalHeight*s));
-  c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-  if(kind!=="bg"){if(rmw)removeBg(c);c=cropAlpha(c)}
-  return c;
-}
 function loadImg(src){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=src})}
-// IndexedDB
-let DB=null;
-function idb(){return new Promise(ok=>{try{const r=indexedDB.open("nnxfish",1);r.onupgradeneeded=()=>r.result.createObjectStore("imgs",{keyPath:"id"});r.onsuccess=()=>{DB=r.result;ok(DB)};r.onerror=()=>ok(null)}catch(e){ok(null)}})}
-function dbAll(){return new Promise(ok=>{if(!DB)return ok([]);try{const q=DB.transaction("imgs").objectStore("imgs").getAll();q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])}catch(e){ok([])}})}
-function dbPut(r){try{DB&&DB.transaction("imgs","readwrite").objectStore("imgs").put(r)}catch(e){}}
-function dbDel(id){try{DB&&DB.transaction("imgs","readwrite").objectStore("imgs").delete(id)}catch(e){}}
 async function loadImages(){
   await Promise.all(TIERS.map(async T=>{try{const im=await loadImg(T.src);const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);T.img={c,flip:T.face==="L",front:T.face==="F"}}catch(e){}}));
-  // 2) iPad 上傳、存在瀏覽器裡的圖
-  await idb();
-  for(const r of await dbAll()){
-    try{const im=await loadImg(r.data);const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);
-      if(!IMG[r.kind])continue;
-      const o={id:r.id,c,url:r.data,flip:!!r.flip,db:true,kind:r.kind};
-      if(r.kind==="bg")IMG[r.kind]=IMG[r.kind].filter(x=>x.db);
-      IMG[r.kind].push(o)}catch(e){}
-  }
-  buildBg();renderImgSlots();
 }
-async function addFiles(kind,files){
-  for(const file of files){
-    try{
-      const url=URL.createObjectURL(file);const im=await loadImg(url);URL.revokeObjectURL(url);
-      const c=procImage(im,kind,true);
-      const data=kind==="bg"?c.toDataURL("image/jpeg",.85):c.toDataURL("image/png");
-      const rec={id:kind+":"+Date.now()+":"+Math.random().toString(36).slice(2,6),kind,data,flip:false};
-      if(kind==="bg"){IMG[kind].forEach(o=>o.db&&dbDel(o.id));IMG[kind]=[]}
-      dbPut(rec);IMG[kind].push({id:rec.id,c,url:data,flip:false,db:true,kind});
-    }catch(e){toast("這張圖讀不到，換一張試試")}
-  }
-  buildBg();renderImgSlots();
-}
-function renderImgSlots(){
-  const box=$("#imgSlots");if(!box)return;box.innerHTML="";
-  for(const kind of Object.keys(IMG)){
-    const sec=document.createElement("div");sec.style.margin="12px 0";
-    sec.innerHTML=`<div style="font-weight:700;font-size:17px">${KIND_NAME[kind]}</div>`;
-    const list=document.createElement("div");list.className="imgs";
-    IMG[kind].forEach(o=>{
-      const f=document.createElement("figure");
-      f.innerHTML=`<img src="${o.url}" style="${o.flip?"transform:scaleX(-1)":""}">`+(kind!=="bg"?`<button class="flip">⇆ 翻面</button>`:"")+(o.db?`<button class="del">✕</button>`:"");
-      const fb=f.querySelector(".flip");if(fb)fb.onclick=()=>{o.flip=!o.flip;if(o.db)dbAll().then(rs=>{const r=rs.find(x=>x.id===o.id);if(r){r.flip=o.flip;dbPut(r)}});renderImgSlots()};
-      const db=f.querySelector(".del");if(db)db.onclick=()=>{dbDel(o.id);IMG[kind]=IMG[kind].filter(x=>x!==o);buildBg();renderImgSlots()};
-      list.appendChild(f);
-    });
-    if(!IMG[kind].length){const e=document.createElement("div");e.className="note";e.style.margin="0";e.textContent="（還沒有，使用內建的海底）";list.appendChild(e)}
-    const up=document.createElement("label");up.className="up";
-    up.innerHTML=`📷 上傳<input type="file" accept="image/*" >`;
-    up.querySelector("input").onchange=e=>{addFiles(kind,[...e.target.files]);e.target.value=""};
-    sec.appendChild(list);sec.appendChild(up);box.appendChild(sec);
-  }
-}
+const BGIMG=new Image();BGIMG.onload=()=>buildBg();BGIMG.src="img/bg.jpg";
 
 /* ---------- 畫布 ---------- */
 const cv=$("#cv"),ctx=cv.getContext("2d");
@@ -416,8 +310,7 @@ function resize(){
 function buildBg(){
   if(!W)return;
   BG=document.createElement("canvas");BG.width=cv.width;BG.height=cv.height;const b=BG.getContext("2d");b.scale(DPR,DPR);
-  const bgi=IMG.bg[IMG.bg.length-1];
-  if(bgi){const c=bgi.c,s=Math.max(W/c.width,H/c.height);b.drawImage(c,(W-c.width*s)/2,(H-c.height*s)/2,c.width*s,c.height*s)}
+  if(BGIMG.complete&&BGIMG.naturalWidth){const c={width:BGIMG.naturalWidth,height:BGIMG.naturalHeight},s=Math.max(W/c.width,H/c.height);b.drawImage(BGIMG,(W-c.width*s)/2,(H-c.height*s)/2,c.width*s,c.height*s)}
   else{
     const g=b.createLinearGradient(0,0,0,H);g.addColorStop(0,"#8ee0f5");g.addColorStop(.45,"#3aa6d8");g.addColorStop(1,"#17598f");b.fillStyle=g;b.fillRect(0,0,W,H);
     const rg=b.createLinearGradient(0,0,0,H*.8);rg.addColorStop(0,"rgba(255,255,255,.16)");rg.addColorStop(1,"rgba(255,255,255,0)");b.fillStyle=rg;
@@ -429,7 +322,7 @@ function buildBg(){
 }
 function drawBg(t){
   if(BG)ctx.drawImage(BG,0,0,W,H);
-  if(!IMG.bg.length){
+  if(!(BGIMG.complete&&BGIMG.naturalWidth)){
     for(const w of weeds){ctx.strokeStyle=w.c;ctx.lineWidth=9*U;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(w.x,H);
       for(let k=1;k<=6;k++){ctx.lineTo(w.x+Math.sin(t*1.5+w.ph+k*.7)*k*3*U,H-w.h*k/6)}ctx.stroke()}
   }
@@ -796,9 +689,6 @@ function openSettings(){
   $("#oStrict").checked=S.strict;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;
   chips("#triesChips",[[2,"2 次"],[3,"3 次"],[4,"4 次"]],()=>S.tries,v=>S.tries=v);
   chips("#livesChips",[[3,"3 條命"],[5,"5 條命"],[9,"9 條命"]],()=>S.lives,v=>S.lives=v);
-  $("#prompts").innerHTML=Object.keys(PROMPTS).map(k=>`<div class="prompt"><b>${KIND_NAME[k]}</b><span>${PROMPTS[k]}</span><div style="margin-top:6px"><button class="btn" data-k="${k}">📋 複製</button></div></div>`).join("");
-  $("#prompts").querySelectorAll("button").forEach(b=>b.onclick=()=>copy(PROMPTS[b.dataset.k],"已複製，貼到 Gemini 就能生圖"));
-  renderImgSlots();
   $("#settings").hidden=false;
 }
 function readSettings(){
@@ -831,7 +721,6 @@ $("#qrCopy").onclick=()=>copy($("#qr").dataset.url,"已複製連結");
 $("#qrClose").onclick=()=>{$("#qr").hidden=true};
 $("#qrSave").onclick=()=>{const c=$("#qrBox canvas"),i=$("#qrBox img");const src=(i&&i.src&&i.src.startsWith("data:"))?i.src:(c?c.toDataURL("image/png"):"");if(!src)return;
   const a=document.createElement("a");a.href=src;a.download="大魚吃小魚-QR.png";document.body.appendChild(a);a.click();a.remove();toast("iPad 上也可以長按 QR 碼「儲存影像」")};
-$("#clrImgs").onclick=()=>{if(!confirm("確定清除上傳的背景？"))return;for(const k of Object.keys(IMG)){IMG[k].forEach(o=>o.db&&dbDel(o.id));IMG[k]=IMG[k].filter(o=>!o.db)}buildBg();renderImgSlots()};
 
 addEventListener("resize",resize);
 resize();buildMenu();renderChain();loadImages();
