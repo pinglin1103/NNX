@@ -407,7 +407,14 @@ function warnSound(){if(!S.sound||!AC)return;tone(150,.35,"sine",.12,.7);tone(11
 let TW=null;
 function pickVoice(){try{const vs=speechSynthesis.getVoices();TW=vs.find(v=>/zh[-_]TW/i.test(v.lang)&&/Meijia|Mei-Jia|美佳|Hanhan|Yating|HsiaoChen|HsiaoYu|曉臻/i.test(v.name))||vs.find(v=>/zh[-_]TW/i.test(v.lang))||null}catch(e){}}
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
-function say(t,rate=.75){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="zh-TW";if(TW)u.voice=TW;u.rate=rate;speechSynthesis.speak(u)}catch(e){}}
+let TTSBUSY=false,ttsTimer=0;
+function ttsDone(){TTSBUSY=false;clearTimeout(ttsTimer);const m=$("#mic");if(m)m.style.opacity=""}
+function say(t,rate=.75){try{
+  if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);u.lang="zh-TW";if(TW)u.voice=TW;u.rate=rate;
+  TTSBUSY=true;const m=$("#mic");if(m)m.style.opacity=".5";
+  u.onend=u.onerror=ttsDone;clearTimeout(ttsTimer);ttsTimer=setTimeout(ttsDone,700+[...t].length*700); // 保險：iOS 有時不送 onend
+  speechSynthesis.speak(u)}catch(e){ttsDone()}}
 
 /* ---------- 語音辨識比對 ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -800,45 +807,44 @@ function openRead(f){
   else if(S.auto&&!IOS)setTimeout(()=>{if(cur&&!cur.done&&G.state==="read")startListen(true)},450);
   else setStatus("按 🎤 開始唸");
 }
+function openNoMic(){$("#mic").hidden=true;$("#read").classList.add("nomic")}
 function renderTries(){$("#tries").textContent=cur?"🐟".repeat(Math.max(0,S.tries-cur.tries))+"·".repeat(cur.tries):""}
 function setStatus(t,c){const s=$("#rStatus");s.textContent=t;s.className=c||""}
 function micUI(on){const m=$("#mic");m.classList.toggle("on",on);m.innerHTML=on?"<span>👂</span>聽你唸…":"<span>🎤</span>按我唸"}
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-let MICFAILS=0,recTok=0,recTimers=[],recBusyUntil=0;
+let MICFAILS=0,MICOK=false,recTok=0,recTimers=[];
 function clearRecTimers(){recTimers.forEach(clearTimeout);recTimers=[]}
-// 完全放掉辨識器（iOS 上沒放乾淨，下一次就會卡住）
+// 完全放掉辨識器
 function stopListen(){
   clearRecTimers();recTok++;
   const r=rec;rec=null;recOn=false;micUI(false);
-  if(MICON)setTimeout(()=>{if(!rec)audioHold(false)},350);
-  if(r){r.onstart=r.onresult=r.onerror=r.onend=null;try{r.abort()}catch(e){}recBusyUntil=Date.now()+1000}
+  if(r){r.onstart=r.onresult=r.onerror=r.onend=r.onspeechstart=r.onaudiostart=null;try{r.abort()}catch(e){}}
+  if(MICON)setTimeout(()=>{if(!rec)audioHold(false)},400);
 }
+// 重點：iOS 只接受「手指按下的那一瞬間」開麥克風，所以這裡不能等待、不能延遲，直接 start()
 function startListen(isAuto){
   if(!cur||cur.done)return;
   if(!SR){setStatus("這台裝置不能聽，請老師判定 👇","bad");return}
-  // 正在聽的時候再按一次 ＝「我唸完了」：停止收音，馬上判斷
-  if(rec){if(rec._finish){try{rec.stop()}catch(e){}clearRecTimers();recTimers.push(setTimeout(rec._finish,900))}return}
-  const wait=recBusyUntil-Date.now();
-  if(wait>0){setStatus("準備中…");recTimers.push(setTimeout(()=>startListen(isAuto),wait));return}
-  try{if(speechSynthesis.speaking||speechSynthesis.pending){cur.ttsWait=(cur.ttsWait||0)+1;
-    if(cur.ttsWait<8){setStatus("準備中…");recTimers.push(setTimeout(()=>startListen(isAuto),300));return}
-    speechSynthesis.cancel()}}catch(e){}
-  cur.ttsWait=0;
+  if(rec){if(rec._stopNow)rec._stopNow();return} // 聽的時候再按一下＝「我唸完了」
+  if(TTSBUSY){setStatus("等老師唸完，再按 🎤");return}
   audioHold(true);
   const tok=++recTok,r=new SR();rec=r;
-  r.lang="zh-TW";r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
-  let heard="",got=false,done=false,err="";const target=cur.f.ch;
+  r.lang="zh-TW";r.continuous=false;
+  r.interimResults=!IOS;r.maxAlternatives=IOS?1:5; // iPad/iPhone：用最簡單、最穩的設定
+  let heard="",got=false,done=false,err="",started=false;const target=cur.f.ch;
   const finish=()=>{
     if(done||tok!==recTok)return;done=true;
     stopListen();
     if(!cur||cur.done)return;
     if(got){success(false);return}
     if(err){setStatus(err,"bad");return}
-    if(heard)fail(heard);else setStatus("沒聽到聲音，再按一次 🎤 大聲唸");
+    if(!started&&!heard){MICFAILS++;setStatus(MICFAILS>=2?"麥克風一直沒反應，請老師按下面判定 👇":"麥克風沒有反應，再按一次 🎤","bad");if(MICFAILS>=2)openNoMic();return}
+    if(heard)fail(heard);else setStatus("沒聽到聲音，再按一次 🎤，靠近一點大聲唸");
   };
-  r._finish=finish;
-  micUI(true);setStatus("準備中…");
-  r.onstart=()=>{if(tok!==recTok)return;recOn=true;MICFAILS=0;setStatus("請大聲唸出來 📣（唸完可以再按一下）")};
+  r._stopNow=()=>{if(done)return;setStatus("判斷中…");micUI(false);try{r.stop()}catch(e){}clearRecTimers();recTimers.push(setTimeout(finish,2500))};
+  micUI(true);setStatus(MICOK?"準備中…":"準備中…（如果跳出「允許使用麥克風」，請按「允許」）");
+  r.onstart=()=>{if(tok!==recTok)return;started=true;recOn=true;MICOK=true;MICFAILS=0;setStatus("請大聲唸出來 📣（唸完再按一下 🎤）")};
+  r.onspeechstart=()=>{if(tok===recTok&&!done)setStatus("👂 有聽到聲音了…")};
   r.onresult=e=>{
     if(tok!==recTok)return;
     let fin=false;
@@ -849,17 +855,20 @@ function startListen(isAuto){
   };
   r.onerror=e=>{
     if(tok!==recTok)return;
-    if(e.error==="not-allowed"||e.error==="service-not-allowed")err=isAuto?"":"麥克風沒有打開。請到「設定 → Safari → 麥克風」允許，並打開「設定 → 一般 → 鍵盤 → 啟用聽寫」，或請老師判定。";
-    else if(e.error==="network")err="語音辨識要連網路，請檢查網路，或請老師判定。";
-    else if(e.error==="aborted"&&!heard)err="";
+    const E=e.error;
+    if(E==="not-allowed"||E==="service-not-allowed")err=isAuto?"":"麥克風或聽寫沒有打開：請到「設定 → Safari → 麥克風」選「允許」，並打開「設定 → 一般 → 鍵盤 → 啟用聽寫」。";
+    else if(E==="language-not-supported")err="這台的聽寫沒有中文：請到「設定 → 一般 → 鍵盤 → 鍵盤」加入「繁體中文」，並打開聽寫。";
+    else if(E==="audio-capture")err="找不到麥克風，請檢查麥克風，或請老師判定。";
+    else if(E==="network")err="語音辨識要連網路，請檢查網路，或請老師判定。";
     if(isAuto&&!err&&!heard){done=true;stopListen();setStatus("按 🎤 開始唸");return}
     finish();
   };
   r.onend=()=>{if(tok===recTok)finish()};
   try{r.start()}catch(e){done=true;stopListen();setStatus("再按一次 🎤 試試看");return}
-  // 保險：3 秒還沒開始 → 放掉重來；最多聽 7 秒 → 自動結束判斷
-  recTimers.push(setTimeout(()=>{if(tok===recTok&&!recOn){done=true;stopListen();if(!isAuto)MICFAILS++;setStatus(isAuto?"按 🎤 開始唸":"麥克風沒有反應，再按一次 🎤；一直不行就請老師判定")}},3000));
-  recTimers.push(setTimeout(()=>{if(tok===recTok){try{r.stop()}catch(e){}recTimers.push(setTimeout(finish,1200))}},7000));
+  // 保險：太久沒開始（第一次要等「允許」所以久一點）→ 放掉；最多聽 8 秒 → 自動結束判斷
+  recTimers.push(setTimeout(()=>{if(tok===recTok&&!started){done=true;stopListen();if(!isAuto)MICFAILS++;
+    setStatus(isAuto?"按 🎤 開始唸":"麥克風沒有反應，再按一次 🎤；一直不行就請老師判定","bad")}},MICOK?4000:12000));
+  recTimers.push(setTimeout(()=>{if(tok===recTok&&!done)r._stopNow()},8000));
 }
 function fail(heard){
   if(!cur||cur.done)return;
