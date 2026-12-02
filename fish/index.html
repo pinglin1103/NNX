@@ -596,6 +596,10 @@ function drawLabel(f){
   ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-w/2,y-h/2,w,h,h/2);else ctx.rect(x-w/2,y-h/2,w,h);ctx.fill();ctx.stroke();
   ctx.fillStyle="#16324a";ctx.font=`900 ${fs}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`;
   ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(f.ch,x,y+fs*.04);
+  if(f.practice){ // 🔁 再練習：金色外框（會閃）＋大一點的 🔁
+    const pulse=.6+.4*Math.sin(G.t*5);ctx.strokeStyle=`rgba(245,182,46,${pulse})`;ctx.lineWidth=Math.max(4,fs*.16);
+    const m=fs*.22;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-w/2-m,y-h/2-m,w+m*2,h+m*2,(h+m*2)/2);else ctx.rect(x-w/2-m,y-h/2-m,w+m*2,h+m*2);ctx.stroke();
+    ctx.font=`${Math.round(fs*.95)}px sans-serif`;ctx.fillText("🔁",x+w/2+fs*.25,y-h*.6)}
 }
 
 /* ---------- 遊戲 ---------- */
@@ -607,7 +611,7 @@ function newGame(){
   const ws=words();
   G={state:"play",t:0,score:0,eaten:0,lives:S.lives,right:[],miss:[],missSet:new Set(),bag:[],ws,
      p:{x:W/2,y:(TOP+H)/2,vx:0,vy:0,tier:P0,r:tierR(P0),dir:1,inv:1.5,hit:false,hue:28,wob:0},
-     fish:[],parts:[],leaveT:6,cur:null,shark:null,sharkT:rand(22,32)};
+     fish:[],parts:[],leaveT:6,cur:null,practice:[],practiceT:0,shark:null,sharkT:rand(22,32)};
   for(let i=0;i<fishCount();i++)spawn(true);
   updHud();renderLadder();
 }
@@ -618,9 +622,9 @@ function nextWord(){
     const w=G.bag.pop();if(!on.has(w)||k===7)return w;
   }
 }
-function spawn(initial){
+function spawn(initial,practiceWord){
   const p=G.p,pt=p.tier,N=fishCount(),bigger=G.fish.filter(f=>!f.leave&&f.tier>pt).length;
-  const wantBig=pt<NT&&bigger<Math.max(1,Math.round(N*.3))&&G.eaten<S.target-1;
+  const wantBig=!practiceWord&&pt<NT&&bigger<Math.max(1,Math.round(N*.3))&&G.eaten<S.target-1;
   let tier;
   if(wantBig&&Math.random()<.75)tier=pt+1+Math.floor(Math.random()*Math.min(4,NT-pt));
   else{const lo=Math.max(1,pt-4);tier=lo+Math.floor(Math.random()*(pt-lo))}
@@ -630,7 +634,7 @@ function spawn(initial){
   if(initial){ // 開場：散在畫面上，但離主角遠一點
     for(let k=0;k<20;k++){x=rand(r,W-r);y=rand(TOP+r,H-r);if(Math.hypot(x-p.x,y-p.y)>(big?380:200)*U)break}
   }else x=side<0?-r*1.5:W+r*1.5;
-  const f={x,y,tier,vx:(initial?(Math.random()<.5?-1:1):-side)*50*U,vy:0,r,ch:nextWord(),hue:big?rand(195,235):rand(0,360),
+  const f={x,y,tier,vx:(initial?(Math.random()<.5?-1:1):-side)*50*U,vy:0,r,ch:practiceWord||nextWord(),practice:!!practiceWord,hue:big?rand(195,235):rand(0,360),
     dir:1,wt:0,tvx:0,tvy:0,base:rand(40,85)*U*(big?.8:1),
     entered:!!initial,cool:0,leave:false,wob:rand(0,6),chaseT:0,rest:0,eatT:null};
   f.dir=f.vx>=0?1:-1;
@@ -689,6 +693,8 @@ function update(dt){
     else{const a=Math.atan2(p.y-f.y,p.x-f.x);p.vx+=Math.cos(a)*150*U;p.vy+=Math.sin(a)*150*U;f.vx-=Math.cos(a)*100*U;f.vy-=Math.sin(a)*100*U}
   }
   // 太小的魚慢慢游走，換新的魚進來
+  // 「聽一聽」過的語詞：幾秒後再出現在一條可以吃的魚身上，讓孩子再練習一次
+  if(G.practice.length){G.practiceT-=dt;if(G.practiceT<=0){const w=G.practice.shift();if(!G.fish.some(f=>f.ch===w&&f.eatT==null&&!f.leave))spawn(false,w);G.practiceT=3}}
   G.leaveT-=dt;
   if(G.leaveT<=0){G.leaveT=7;const tiny=G.fish.filter(f=>!f.leave&&f.tier<=p.tier-5);if(tiny.length)tiny[0].leave=true}
   const active=G.fish.filter(f=>!f.leave&&f.eatT==null).length;
@@ -1122,9 +1128,11 @@ function success(byTeacher){
   const c=cur;
   setTimeout(()=>{closeRead();eat(c)},800);
 }
+function queuePractice(w){if(!G.practice.includes(w))G.practice.push(w);if(G.practiceT<=0||G.practiceT>4)G.practiceT=4}
 function release(missed){
   if(!cur)return;const f=cur.f;stopListen();
   if(missed&&!G.missSet.has(f.ch)){G.missSet.add(f.ch);G.miss.push(f.ch)}
+  if(cur.hint||missed){queuePractice(f.ch);f.leave=true} // 這條魚游走，換一條新的魚帶著同一個詞回來
   f.cool=4;closeRead();G.p.inv=Math.max(G.p.inv,1.2);G.p.hit=false;
 }
 function closeRead(){$("#read").hidden=true;cur=null;musicLevel(.5);if(G&&G.state==="read")G.state="play";last=performance.now()}
@@ -1135,6 +1143,7 @@ function eat(c){
   G.score+=pts;G.eaten++;
   G.right.push({w:f.ch,h:c.hint});
   if(!c.hint)G.missSet.delete(f.ch);
+  else queuePractice(f.ch);
   const nt=Math.min(NT,P0+Math.floor(G.eaten*(NT-P0)/S.target));
   if(nt>p.tier){p.tier=nt;setTimeout(()=>{SFX.win();burst(p.x,p.y,"#ffffff",26);floatTxt(p.x,p.y-p.r,"變成"+TIERS[nt-1].name+"！","#ff8a00")},300);renderLadder()}
   p.inv=Math.max(p.inv,1);p.hit=false;
