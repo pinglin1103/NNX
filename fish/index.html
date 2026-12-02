@@ -113,6 +113,11 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
 #qrBox{display:inline-block;background:#fff;padding:14px;border-radius:16px;border:2px solid var(--line);margin:8px auto}
 #qrBox img,#qrBox canvas{display:block;width:min(300px,60vw)!important;height:auto!important}
 #qrUrl{font-size:14px;color:var(--muted);word-break:break-all;margin:6px 0;-webkit-user-select:all;user-select:all}
+#handBox{position:fixed;left:max(10px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:168px;height:126px;border-radius:14px;overflow:hidden;border:3px solid rgba(255,255,255,.85);box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:3;pointer-events:none;background:#123}
+#handBox video,#handBox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#handMsg{position:absolute;left:0;right:0;bottom:0;background:rgba(10,40,70,.6);color:#fff;font-size:13px;font-weight:700;text-align:center;padding:3px 2px}
+#handMsg:empty{display:none}
+@media (max-width:600px){#handBox{width:120px;height:90px}}
 .toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:rgba(10,40,70,.85);color:#fff;padding:10px 20px;border-radius:999px;font-size:20px;font-weight:700;z-index:9;pointer-events:none;transition:opacity .3s}
 /* 手機：開始畫面縮小，盡量一頁看完 */
 .layer{padding-top:calc(var(--safeTop,0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
@@ -168,6 +173,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
       <div class="row"><span class="lab">字詞</span><div class="row" id="setChips"></div></div>
       <div class="row"><span class="lab">難度</span><div class="row" id="diffChips"></div></div>
       <div class="row"><span class="lab">要吃幾條</span><div class="row" id="tgtChips"></div></div>
+      <div class="row"><span class="lab">操控</span><div class="row" id="ctrlChips"></div></div>
     </div>
     <div class="warn" id="srWarn" hidden></div>
     <button class="big" id="goBtn">開始</button>
@@ -265,6 +271,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
   </div>
 </div>
 
+<div id="handBox" hidden><video id="handVid" playsinline muted autoplay></video><canvas id="handCv" width="320" height="240"></canvas><div id="handMsg"></div></div>
 <div class="toast" id="toast" style="opacity:0"></div>
 
 <script>
@@ -284,7 +291,7 @@ const PRESETS={
 };
 const DIFF=[{n:"簡單",chase:.38,flee:.35},{n:"普通",chase:.5,flee:.5},{n:"挑戰",chase:.64,flee:.62}];
 const TARGETS=[10,20,30];
-const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,shark:true,engine:"auto",tries:3,lives:3,rmw:true};
+const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,shark:true,engine:"auto",ctrl:"touch",tries:3,lives:3,rmw:true};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem("nnxfish")||"{}"))}catch(e){}
 function save(){try{localStorage.setItem("nnxfish",JSON.stringify(S))}catch(e){}}
@@ -603,7 +610,7 @@ function drawLabel(f){
 }
 
 /* ---------- 遊戲 ---------- */
-let G=null,tgt=null,last=0;
+let G=null,tgt=null,last=0,touching=false;
 function pspd(){return 300*U}
 function tierR(t){const a=28*U,b=Math.min(W,H)*.19;return a*Math.pow(b/a,(t-1)/(NT-1))}
 function fishCount(){return clamp(Math.round(W*H/115000),7,13)}
@@ -724,6 +731,7 @@ function draw(){
   ctx.globalAlpha=1;
   // 手指位置
   if(tgt&&G.state==="play"){ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(tgt.x,tgt.y,22,0,7);ctx.stroke()}
+  if(HAND.on&&HAND.pt&&HAND.seen&&G.state==="play"){ctx.font="34px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("👆",HAND.pt.x,HAND.pt.y+14)}
 }
 function burst(x,y,c,n=14){for(let i=0;i<n;i++){const a=rand(0,7),s=rand(60,220)*U;G.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:rand(3,7)*U,c,life:rand(.4,.8),max:.8})}}
 function floatTxt(x,y,txt,c){G.parts.push({x,y,vx:0,vy:-60*U,txt,c,fs:Math.round(34*U+10),life:1.2,max:1.2})}
@@ -1153,7 +1161,7 @@ function eat(c){
 }
 function endGame(win){
   if(!G||G.state==="over")return;
-  G.state="over";stopListen();$("#read").hidden=true;musicLevel(.3);
+  G.state="over";stopListen();handStop();$("#read").hidden=true;musicLevel(.3);
   if(win)SFX.win();
   const PT=TIERS[G.p.tier-1];
   $("#oTitle").innerHTML=`<img src="${PT.src}" style="display:block;height:2em;margin:0 auto 4px">`+(win?"🎉 你變成"+PT.name+"，海洋霸主！":"被大魚吃掉了… 你是"+PT.name);
@@ -1189,9 +1197,9 @@ function step(now){
 
 /* ---------- 觸控 ---------- */
 function pt(e){return{x:e.clientX,y:e.clientY}}
-cv.addEventListener("pointerdown",e=>{unlockAudio();if(G&&G.state==="play"){tgt=pt(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}}e.preventDefault()});
+cv.addEventListener("pointerdown",e=>{unlockAudio();if(G&&G.state==="play"){touching=true;tgt=pt(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}}e.preventDefault()});
 cv.addEventListener("pointermove",e=>{if(tgt&&G&&G.state==="play")tgt=pt(e);e.preventDefault()});
-const up=()=>{tgt=null};
+const up=()=>{touching=false;tgt=null};
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
 document.addEventListener("gesturestart",e=>e.preventDefault());
 document.addEventListener("touchmove",e=>{if(e.target===cv)e.preventDefault()},{passive:false});
@@ -1199,7 +1207,7 @@ document.addEventListener("touchmove",e=>{if(e.target===cv)e.preventDefault()},{
 const keys={};
 addEventListener("keydown",e=>{keys[e.key]=1;kb()});addEventListener("keyup",e=>{keys[e.key]=0;kb()});
 function kb(){if(!G||G.state!=="play")return;const dx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),dy=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);tgt=dx||dy?{x:G.p.x+dx*400,y:G.p.y+dy*400}:null}
-document.addEventListener("visibilitychange",()=>{if(document.hidden){if(G&&G.state==="play")pauseGame();musicLevel(0)}else if(G&&G.state!=="read")musicLevel(G.state==="pause"?.15:.5)});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){handStop();if(G&&G.state==="play")pauseGame();musicLevel(0)}else if(G&&G.state!=="read")musicLevel(G.state==="pause"?.15:.5)});
 $("#musBtn").onclick=()=>setMusic(!S.music);
 
 /* ---------- 介面 ---------- */
@@ -1212,10 +1220,65 @@ function buildMenu(){
   chips("#setChips",Object.entries(PRESETS).map(([k,v])=>[k,v.name]),()=>S.set,v=>{S.set=v;if(v==="custom"&&!parseWords(S.custom).length)openSettings()});
   chips("#diffChips",DIFF.map((d,i)=>[i,d.n]),()=>S.diff,v=>S.diff=v);
   chips("#tgtChips",TARGETS.map(t=>[t,t+" 條"]),()=>S.target,v=>S.target=v);
+  chips("#ctrlChips",[["touch","👆 手指觸控"],["hand","👋 手勢（相機）"]],()=>S.ctrl,v=>S.ctrl=v);
   const w=$("#srWarn");
   if(!SR){w.hidden=false;w.textContent="⚠️ 這個瀏覽器不能語音辨識。請用 iPad 的 Safari 開啟（並開啟「聽寫」）；或由老師在旁按「唸對了」判定。"}
 }
 function toast(t){const e=$("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,1800)}
+/* ---------- 👋 手勢控制：相機看手，魚游到食指指的位置（Google MediaPipe，在裝置上執行） ---------- */
+const MP_VER="0.10.21";
+const HAND={on:false,loading:false,lm:null,video:null,stream:null,last:0,pt:null,seen:0,miss:0,raf:0};
+const HAND_LINES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function handMsg(t){const m=$("#handMsg");if(m)m.textContent=t||""}
+async function handStart(){
+  if(HAND.on||HAND.loading)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("這台裝置不能用相機，先用手指觸控");return}
+  HAND.loading=true;$("#handBox").hidden=false;handMsg("👋 手勢載入中…");
+  try{
+    const v=$("#handVid");HAND.video=v;
+    HAND.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:320},height:{ideal:240}},audio:false});
+    v.srcObject=HAND.stream;v.muted=true;v.playsInline=true;try{await v.play()}catch(e){}
+    if(!HAND.lm){
+      const mp=await import(window.MP_URL||`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
+      const files=await mp.FilesetResolver.forVisionTasks(window.MP_WASM||`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`);
+      const opt=d=>({baseOptions:{modelAssetPath:window.MP_MODEL||"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:d},
+        runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+      try{HAND.lm=await mp.HandLandmarker.createFromOptions(files,opt("GPU"))}catch(e){HAND.lm=await mp.HandLandmarker.createFromOptions(files,opt("CPU"))}
+    }
+    if(!HAND.stream){HAND.loading=false;return} // 載入期間被關掉了
+    HAND.on=true;HAND.loading=false;HAND.seen=0;handMsg("把手舉到鏡頭前 ✋");handLoop();
+  }catch(e){
+    HAND.loading=false;handStop();
+    toast(e&&e.name==="NotAllowedError"?"相機沒有允許，先用手指觸控":"手勢載入失敗，先用手指觸控");
+  }
+}
+function handStop(){
+  HAND.on=false;cancelAnimationFrame(HAND.raf);
+  if(HAND.stream){HAND.stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});HAND.stream=null}
+  HAND.pt=null;HAND.seen=0;const b=$("#handBox");if(b)b.hidden=true;
+  if(tgt&&tgt.hand)tgt=null;
+}
+function handDraw(L){
+  const c=$("#handCv"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);if(!L)return;
+  x.strokeStyle="rgba(255,255,255,.9)";x.lineWidth=3;x.lineCap="round";
+  for(const [a,b] of HAND_LINES){x.beginPath();x.moveTo(L[a].x*c.width,L[a].y*c.height);x.lineTo(L[b].x*c.width,L[b].y*c.height);x.stroke()}
+  x.fillStyle="#7ee0a8";for(const p of L){x.beginPath();x.arc(p.x*c.width,p.y*c.height,3.5,0,7);x.fill()}
+  x.fillStyle="#f5b62e";x.beginPath();x.arc(L[8].x*c.width,L[8].y*c.height,7,0,7);x.fill(); // 食指指尖
+}
+function handLoop(){
+  if(!HAND.on)return;HAND.raf=requestAnimationFrame(handLoop);
+  const now=performance.now();if(now-HAND.last<55)return;HAND.last=now; // 大約每秒 18 次，不拖慢遊戲
+  const v=HAND.video;if(!v||v.readyState<2||!HAND.lm)return;
+  let r;try{r=HAND.lm.detectForVideo(v,now)}catch(e){return}
+  const L=r&&r.landmarks&&r.landmarks[0];handDraw(L);
+  if(!L){HAND.miss++;if(HAND.miss>6){HAND.seen=0;handMsg("把手舉到鏡頭前 ✋");if(tgt&&tgt.hand)tgt=null}return}
+  HAND.miss=0;if(!HAND.seen)handMsg("");HAND.seen++;
+  const tip=L[8]; // 食指指尖；畫面左右相反（像照鏡子），中間 70% 的範圍就能指到整個畫面
+  const nx=clamp((1-tip.x-.15)/.7,0,1),ny=clamp((tip.y-.12)/.7,0,1);
+  const x=nx*W,y=TOP+ny*(H-TOP);
+  HAND.pt=HAND.pt?{x:HAND.pt.x+(x-HAND.pt.x)*.45,y:HAND.pt.y+(y-HAND.pt.y)*.45}:{x,y};
+  if(G&&G.state==="play"&&!touching)tgt={x:HAND.pt.x,y:HAND.pt.y,hand:true};
+}
 function go(){
   unlockAudio();
 
@@ -1223,12 +1286,13 @@ function go(){
   newGame();last=performance.now();
   if(S.music){musicStart();musicLevel(.5)}$("#musBtn").classList.toggle("off",!S.music);
   if(needModel()&&!S.nomic)aiInit(); // 一開始就在背景下載 AI 模型
+  if(S.ctrl==="hand")handStart();else handStop();
 }
 function pauseGame(){if(!G||G.state!=="play")return;G.state="pause";musicLevel(.15);tgt=null;$("#pause").hidden=false}
-function home(){G=null;stopListen();musicLevel(.3);["#over","#pause","#read","#hud","#ladder"].forEach(s=>$(s).hidden=true);$("#start").hidden=false;buildMenu()}
+function home(){G=null;stopListen();handStop();musicLevel(.3);["#over","#pause","#read","#hud","#ladder"].forEach(s=>$(s).hidden=true);$("#start").hidden=false;buildMenu()}
 $("#goBtn").onclick=go;$("#again").onclick=go;$("#home").onclick=home;$("#quit").onclick=home;
 $("#pauseBtn").onclick=pauseGame;
-$("#resume").onclick=()=>{$("#pause").hidden=true;musicLevel(.5);if(G){G.state="play";last=performance.now()}};
+$("#resume").onclick=()=>{$("#pause").hidden=true;if(S.ctrl==="hand"&&!HAND.on)handStart();musicLevel(.5);if(G){G.state="play";last=performance.now()}};
 $("#mic").onclick=()=>{unlockAudio();startListen(false)};
 $("#hintBtn").onclick=()=>{if(!cur||cur.done)return;stopListen();cur.hint=true;say(cur.f.ch);setStatus("聽完跟著唸，再按 🎤")};
 $("#letGo").onclick=()=>{if(cur&&!cur.done)release(cur.tries>0||cur.hint)};
