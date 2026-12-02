@@ -163,7 +163,7 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
       <div><b>🦈</b>小心！<br>別被大魚吃掉</div>
     </div>
     <div class="chain" id="chain"></div>
-    <p class="note" style="text-align:center;margin-top:6px">海洋大小排行：從小 ① 到大 ⑱。你從黃框的魚開始，吃得越多就會變成更大的魚！</p>
+    <p class="note" style="text-align:center;margin-top:6px">海洋大小排行：從小 ① 到大 ⑱。吃到魚後會變成更大的魚！</p>
     <div class="opts">
       <div class="row"><span class="lab">字詞</span><div class="row" id="setChips"></div></div>
       <div class="row"><span class="lab">難度</span><div class="row" id="diffChips"></div></div>
@@ -835,7 +835,7 @@ function renderLadder(){
   requestAnimationFrame(()=>{TOP=hudBottom()});
 }
 function renderChain(){
-  $("#chain").innerHTML=TIERS.map(T=>`<div class="${T.i===P0?"me":""}"><b>${T.i}</b><img src="${T.src}" alt="">${T.name}</div>`).join("");
+  $("#chain").innerHTML=TIERS.map(T=>`<div><b>${T.i}</b><img src="${T.src}" alt="">${T.name}</div>`).join("");
 }
 function updHud(){
   if(!G)return;
