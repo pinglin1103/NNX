@@ -249,6 +249,8 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:20px;border:2px soli
     <label class="sw"><input type="checkbox" id="oMusic"> 背景音樂（活潑輕快的海洋音樂，唸字時會自動停）</label>
     <div class="row" style="margin-top:6px"><span class="lab">聽的方式</span><div class="row" id="engChips"></div></div>
     <p class="note" style="margin-top:2px"><b id="aiMode"></b> 「自動」：iPhone、iPad 用「唸出聲音就算」（只聽有沒有大聲唸，對不對由老師把關，最穩）；電腦用瀏覽器的語音辨識。「手機 AI」會判斷唸得對不對，但要下載約 40MB，部分 iPhone 會跳掉。</p>
+    <div class="row" style="margin-top:6px"><span class="lab">收音靈敏度</span><div class="row" id="sensChips"></div></div>
+    <p class="note" style="margin-top:2px">孩子唸很小聲聽不到 → 選「超靈敏」；教室太吵、還沒唸就過關 → 選「一般」。</p>
     <div class="row" style="margin-top:6px"><span class="lab">每條魚可試</span><div class="row" id="triesChips"></div></div>
     <div class="row" style="margin-top:6px"><span class="lab">生命</span><div class="row" id="livesChips"></div></div>
 
@@ -291,7 +293,7 @@ const PRESETS={
 };
 const DIFF=[{n:"簡單",chase:.38,flee:.35},{n:"普通",chase:.5,flee:.5},{n:"挑戰",chase:.64,flee:.62}];
 const TARGETS=[10,20,30];
-const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,shark:true,engine:"auto",ctrl:"touch",tries:3,lives:3,rmw:true};
+const DEF={set:"num",custom:"",diff:0,target:20,strict:false,auto:true,hint:true,sound:true,music:true,nomic:false,shark:true,sens:2,engine:"auto",ctrl:"touch",tries:3,lives:3,rmw:true};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem("nnxfish")||"{}"))}catch(e){}
 function save(){try{localStorage.setItem("nnxfish",JSON.stringify(S))}catch(e){}}
@@ -957,7 +959,10 @@ function aiRun(audio,lang){return new Promise(res=>{if(!AI.w){aiInit();if(!AI.w)
 
 // 錄音＋自動判斷「唸完了」
 const REC={on:false,ctx:null,stream:null,node:null,chunks:[],sr:48000,voiced:false,vStart:0,vEnd:0,t:0,floor:.004,timer:0,tok:0};
-function volUI(v){const b=$("#vol");if(b){b.hidden=!REC.on;$("#vol i").style.width=Math.min(100,v*600)+"%"}}
+// 收音靈敏度：1 一般、2 靈敏（預設）、3 超靈敏（小聲也聽得到，但比較容易被雜音觸發）
+const SENS={1:{min:.012,mul:2.5},2:{min:.006,mul:1.8},3:{min:.0035,mul:1.4}};
+function sens(){return SENS[S.sens]||SENS[2]}
+function volUI(v){const b=$("#vol");if(b){b.hidden=!REC.on;$("#vol i").style.width=Math.min(100,Math.sqrt(v)*350)+"%"}}
 function recAbort(){
   REC.tok++;clearTimeout(REC.timer);clearTimeout(REC.timer2);
   if(REC.mr){const m=REC.mr;REC.mr=null;m.ondataavailable=m.onstop=null;try{if(m.state!=="inactive")m.stop()}catch(e){}}
@@ -975,9 +980,9 @@ function aiListen(isAuto){
   const tok=++REC.tok;
   // 錄音用的音訊要在「按下的當下」建立
   let ctx;try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){setStatus("不能開啟錄音，請老師判定 👇","bad");return}
-  REC.ctx=ctx;REC.on=true;REC.chunks=[];REC.voiced=false;REC.vStart=REC.vEnd=0;REC.t=0;REC.floor=.004;REC.sr=ctx.sampleRate;
+  REC.ctx=ctx;REC.on=true;REC.chunks=[];REC.voiced=false;REC.vStart=REC.vEnd=0;REC.t=0;REC.floor=.002;REC.sr=ctx.sampleRate;
   micUI(true);volUI(0);setStatus("準備中…（如果跳出「允許使用麥克風」，請按「允許」）");
-  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(stream=>{
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:S.sens<3,autoGainControl:true}}).then(stream=>{
     if(tok!==REC.tok){stream.getTracks().forEach(t=>t.stop());return}
     REC.stream=stream;
     const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
@@ -988,8 +993,8 @@ function aiListen(isAuto){
       const d=ev.inputBuffer.getChannelData(0),c=new Float32Array(d);REC.chunks.push(c);
       let sum=0;for(let i=0;i<c.length;i++)sum+=c[i]*c[i];const rms=Math.sqrt(sum/c.length),dur=c.length/REC.sr;
       REC.t+=dur;volUI(rms);
-      if(REC.t<.35){REC.floor=Math.max(REC.floor,rms);return} // 先量環境的吵雜程度
-      const th=Math.max(.012,REC.floor*2.5);
+      if(REC.t<.2){REC.floor=Math.max(REC.floor,rms);return} // 先量環境的吵雜程度（縮短，孩子一按就唸也聽得到）
+      const th=Math.max(sens().min,REC.floor*sens().mul);
       if(rms>th){if(!REC.voiced){REC.voiced=true;REC.vStart=REC.t-dur;setStatus("👂 有聽到聲音了…")}REC.vEnd=REC.t}
       if(REC.voiced&&REC.t-REC.vEnd>.6)recFinish(tok);       // 唸完停頓 0.6 秒 → 自動結束
       else if(REC.t>7)recFinish(tok);                        // 最多 7 秒
@@ -1025,7 +1030,7 @@ function recFallbackMR(tok,stream){
       const win=Math.floor(sr*.05);let first=-1,last=-1,floor=1;
       const rms=[];for(let i=0;i+win<=d.length;i+=win){let s=0;for(let k=i;k<i+win;k++)s+=d[k]*d[k];rms.push(Math.sqrt(s/win))}
       for(const r of rms.slice(0,4))floor=Math.min(floor,r);
-      const th=Math.max(.012,floor*3);rms.forEach((r,i)=>{if(r>th){if(first<0)first=i;last=i}});
+      const th=Math.max(sens().min,floor*sens().mul*1.2);rms.forEach((r,i)=>{if(r>th){if(first<0)first=i;last=i}});
       if(first<0){setStatus("沒聽到聲音，再按一次 🎤，靠近一點大聲唸");return}
       aiJudge(d,sr,first*.05,(last+1)*.05);
     }catch(e){setStatus("錄音讀不出來，請老師判定 👇","bad")}
@@ -1305,6 +1310,7 @@ function openSettings(){
   $("#oStrict").checked=S.strict;$("#oShark").checked=S.shark;$("#oAuto").checked=S.auto;$("#oHint").checked=S.hint;$("#oSound").checked=S.sound;$("#oMusic").checked=S.music;$("#oNomic").checked=S.nomic;
   {const m=$("#aiMode");if(m)m.textContent=aiModeText()}
   chips("#engChips",[["auto","自動（建議）"],["voice","唸出聲音就算"],["ai","手機 AI（較慢）"],["browser","瀏覽器辨識"]],()=>S.engine,v=>{S.engine=v;if(needModel())aiInit()});
+  chips("#sensChips",[[1,"一般"],[2,"靈敏"],[3,"超靈敏"]],()=>S.sens,v=>S.sens=v);
   chips("#triesChips",[[2,"2 次"],[3,"3 次"],[4,"4 次"]],()=>S.tries,v=>S.tries=v);
   chips("#livesChips",[[3,"3 條命"],[5,"5 條命"],[9,"9 條命"]],()=>S.lives,v=>S.lives=v);
   $("#settings").hidden=false;
