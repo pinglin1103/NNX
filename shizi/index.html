@@ -1199,8 +1199,8 @@ const DX=(()=>{
     x+=p(r("姓名：＿＿＿＿＿＿",{sz:26})+r("\t")+r("日期：＿＿月＿＿日",{sz:26})+r("\t")+r("得分：＿＿＿",{sz:26}),{bd:1,af:160,tab:[["center",5270],["right",10540]]});
     let n=0;const T=["一","二","三","四"];
     if(d.A&&d.A.length){x+=h3(`${T[n++]}、生字描寫：先看，再描，最後自己寫`);const W1=[700,960,620],BX=950,ws=W1.concat(Array(7).fill(BX));
-      x+=tbl(d.A.map(o=>({h:BX,c:tc(o.b?p(r("部首",{sz:18,c:"666666"}),{jc:"center"})+p(r(o.b,{sz:26}),{jc:"center"}):p(""),W1[0])+tc(p(r(o.c,{sz:64}),{jc:"center"}),W1[1],{box:1})+tc(zy(o.z,24),W1[2])
-        +[0,1,2].map(()=>tc(p(r(o.c,{sz:60,c:"BFBFBF"}),{jc:"center"}),BX,{box:1})).join("")+Array(4).fill(tc(p(""),BX,{box:1})).join("")})),ws,{pad:20})+tiny()}
+      x+=tbl(d.A.map(o=>({h:BX,c:tc(o.b?p(r("部首",{sz:18,c:"666666"}),{jc:"center"})+p(r(o.b,{sz:26}),{jc:"center"}):p(""),W1[0])+tc(p(r(o.c,{sz:72}),{jc:"center"}),W1[1],{box:1})+tc(zy(o.z,24),W1[2])
+        +[0,1,2].map(()=>tc(p(r(o.c,{sz:72,c:"BFBFBF"}),{jc:"center"}),BX,{box:1})).join("")+Array(4).fill(tc(p(""),BX,{box:1})).join("")})),ws,{pad:20})+tiny()}
     if(d.B&&d.B.length){x+=h3(`${T[n++]}、語詞填空：在格子裡寫出正確的字`);const mx=Math.max(...d.B.map(q=>[...q.w.t].length)),per=mx>=4?2:3,cw=Math.floor(10500/per),rows=[];
       for(let i=0;i<d.B.length;i+=per){const g=d.B.slice(i,i+per);rows.push({h:1100,rule:"atLeast",c:g.map((q,j)=>tc(tbl([{c:tc(p(r(`${i+j+1}.`,{sz:32})),440)+tc(word(q.w.t,q.w.z,q.o.c,27,13),cw-460)}],[440,cw-460]),cw)).join("")+Array(per-g.length).fill(tc(p(""),cw)).join("")})}
       x+=tbl(rows,Array(per).fill(cw),{pad:20})+tiny()}
