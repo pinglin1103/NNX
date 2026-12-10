@@ -63,6 +63,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
 .heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
+.pick.busy,.heat.busy{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;line-height:1.3;color:var(--mute);background:repeating-linear-gradient(135deg,var(--bg) 0 6px,color-mix(in srgb,var(--line) 60%,transparent) 6px 12px);border:1px solid var(--line);min-height:52px;border-radius:10px}
 .pick.hint{background:color-mix(in srgb,var(--accent) 16%,var(--card));color:#8E4A57;border-style:solid}
 .pick.both{background:#8E4A57;border-color:#8E4A57}
 .pick small{font-size:13px}
@@ -199,6 +200,8 @@ classes:['101','103','104','105','106','109','111','402','403','405','603','606'
 rows:[{"time":"2026/12/08 15:20","cls":"101","name":"","slots":["週五 午休","週五 第五節","週五 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"103","name":"","slots":["週四 午休","週五 午休","週一 第五節","週二 第五節","週四 第五節","週五 第五節"],"note":""},{"time":"2026/12/08 15:20","cls":"104","name":"","slots":["週一 第六節","週四 第六節","週一 第七節","週四 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"105","name":"","slots":["週一 第七節","週四 第七節","週五 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"106","name":"","slots":["週一 第五節","週四 第五節","週五 第五節"],"note":""},{"time":"2026/12/08 15:20","cls":"109","name":"","slots":["週一 第五節","週四 第五節","週五 第五節","週一 第六節","週四 第六節","週五 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"111","name":"","slots":["週二 第三節","週五 第三節"],"note":""},{"time":"2026/12/08 15:20","cls":"402","name":"","slots":["週三 第一節","週二 第三節","週二 第四節","週三 第四節","週一 第五節","週二 第五節","週一 第六節","週二 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"403","name":"","slots":["週二 第三節","週四 第五節","週五 第六節","週二 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"405","name":"","slots":["週一 第二節","週三 第二節"],"note":""},{"time":"2026/12/08 15:20","cls":"603","name":"","slots":["週三 第一節","週三 第二節","週一 第五節","週二 第五節","週一 第六節","週二 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"606","name":"","slots":["週一 第二節","週四 第二節","週五 第三節","週五 第四節","週四 午休","週一 第五節","週二 第五節","週五 第五節","週一 第六節","週二 第六節","週四 第七節","週五 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"618","name":"","slots":["週四 第一節","週三 第二節","週二 第四節","週二 第五節","週二 第六節","週一 第七節"],"note":""}]};
 const SLOTS=[['晨間活動','08:00–08:40'],['第一節','08:40–09:20'],['第二節','09:30–10:10'],['第三節','10:30–11:10'],['第四節','11:20–12:00'],['午休','12:40–13:20'],['第五節','13:30–14:10'],['第六節','14:20–15:00'],['第七節','15:20–16:00'],['放學後','16:00–16:40']];
 const DAYS=['一','二','三','四','五'];
+/* 恩緹老師資源班有課的時段：導師和家長都不能選 */
+const BUSY=new Set(['週一 晨間活動','週一 第三節','週一 第四節','週一 午休','週二 晨間活動','週二 第一節','週二 第二節','週二 午休','週三 晨間活動','週三 第三節','週三 第五節','週三 第六節','週三 第七節','週四 晨間活動','週四 第三節','週四 第四節','週五 晨間活動','週五 第一節','週五 第二節']);
 /* ▼ 部署好 Google Apps Script 後，把「網頁應用程式網址」貼在引號中間 ▼ */
 const API='https://script.google.com/macros/s/AKfycbyB5tyf-mA9dzEbqO4E7O2tvZfZN7sF96ciVJiS3-5kPDy828N-kXQJvlGM9CxrO50xwA/exec';
 const GAS=typeof google!=='undefined'&&google.script&&google.script.run;
@@ -238,7 +241,7 @@ const dsort=(a,b)=>a.slice(0,10).localeCompare(b.slice(0,10))||SLOTS.findIndex(x
 const ds=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 function dateOpts(c){const t=rec(c,'導師');if(!t)return [];const R=D.range||{},td=today(),out=[];
   const st=ymd(R.start||td),en=ymd(R.end||ds(new Date(Date.now()+28*864e5)));
-  for(const d=new Date(st);d<=en;d.setDate(d.getDate()+1)){const x=ds(d);if(x<=td)continue;const w=WK[d.getDay()];t.slots.forEach(k=>{if(k.startsWith('週'+w+' '))out.push(x+' '+k.slice(3))})}
+  for(const d=new Date(st);d<=en;d.setDate(d.getDate()+1)){const x=ds(d);if(x<=td)continue;const w=WK[d.getDay()];t.slots.forEach(k=>{if(k.startsWith('週'+w+' ')&&!BUSY.has(k))out.push(x+' '+k.slice(3))})}
   return out.sort(dsort)}
 function common(c){const a=rec(c,'導師'),b=rec(c,'家長');if(!a||!b)return null;const s=new Set(a.slots),td=today();
   return b.slots.filter(k=>isD(k)?k.slice(0,10)>td&&s.has(wkOf(k)):s.has(k)).sort((x,y)=>isD(x)&&isD(y)?dsort(x,y):sidx(wkOf(x))-sidx(wkOf(y)))}
@@ -261,7 +264,7 @@ const norm=s=>String(s||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCo
 function renderCls(){}
 function openCls(c,keep){
   cur=c;const r=rec(c,role),o=rec(c,otherRole(role));
-  if(!keep){sel=new Set(r?r.slots:[]);$('tname').value=r?r.name:'';$('tnote').value=r?r.note:''}
+  if(!keep){sel=new Set((r?r.slots:[]).filter(k=>!BUSY.has(wkOf(k))));$('tname').value=r?r.name:'';$('tnote').value=r?r.note:''}
   $('step2').hidden=false;const par=role==='家長',t=rec(c,'導師');
   if(par&&t&&!keep){const ok=new Set(dateOpts(c));sel=new Set([...sel].filter(k=>ok.has(k)))}
   $('stepT').textContent=par?`請勾選您可以的時間（${c} 班）`:`${c} 班導師：可以開會的時段`;
@@ -285,6 +288,7 @@ function renderPick(){
     $('cnt').textContent=sel.size;return}
   const o=rec(cur,otherRole(role)),os=new Set(o?o.slots.map(wkOf):[]),orl=otherRole(role);
   $('pickT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const k=`週${d} ${s[0]}`,on=sel.has(k),oh=os.has(k);
+    if(BUSY.has(k))return '<td><div class="pick busy">資源班<br>有課</div></td>';
     return `<td><button class="pick${on&&oh?' both':!on&&oh?' hint':''}" data-k="${k}" aria-pressed="${on}" aria-label="星期${d}${s[0]}">${on&&oh?'✓ 雙方都可以':on?'✓ 可以':oh?`<small>${orl}可以</small>`:''}</button></td>`}).join('')+'</tr>').join('');
   $('cnt').textContent=sel.size;
 }
@@ -321,6 +325,7 @@ function renderSum(){
   const map={};rows.forEach(r=>r.slots.forEach(k=>(map[k]=map[k]||[]).push(r.cls)));
   const max=Math.max(1,...Object.values(map).map(a=>a.length));
   $('sumT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const a=map[`週${d} ${s[0]}`]||[],p=Math.round(a.length/max*85);
+    if(BUSY.has(`週${d} ${s[0]}`))return '<td><div class="heat busy">資源班有課</div></td>';
     return `<td><div class="heat" style="background:color-mix(in srgb,var(--main) ${p}%,var(--card));${p>55?'color:#fff':''}">${a.map(esc).join('、')}</div></td>`}).join('')+'</tr>').join('');
   const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
   const chips=(ro)=>{const done=cl.filter(c=>rec(c,ro)),todo=cl.filter(c=>!rec(c,ro));
