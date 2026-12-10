@@ -44,6 +44,7 @@ header p{margin:4px 0 12px;opacity:.9;font-size:15px}
     <button role="tab" data-v="fill" aria-selected="true">① 填寫時段</button>
     <button role="tab" data-v="sum" aria-selected="false">② 查看彙整</button>
     <button role="tab" data-v="note" aria-selected="false">③ 家長通知單</button>
+    <button role="tab" data-v="ok" aria-selected="false">④ 確定時間</button>
   </nav>
 </header>
 <div id="demo">預覽模式：還沒連上 Google 試算表，資料只存在這台電腦的瀏覽器裡（範例資料取自目前的試算表）。</div>
@@ -130,6 +131,30 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
   </div>
   <div class="msg" id="paper"></div>
 </section>
+<section id="v-ok" hidden>
+<style>
+.okl{width:100%;border-collapse:collapse;min-width:420px}.okl td,.okl th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
+.okl th{font-size:14px;color:var(--mute);font-weight:400}.okl .d{white-space:nowrap;font-weight:700;color:#8E4A57}.okl td.t{white-space:nowrap}.okl tr.past td{opacity:.45}
+.okl button{min-height:36px;padding:4px 12px}
+</style>
+  <div class="card">
+    <h2>標記確定時間</h2>
+    <div id="okLogin" class="row"><span class="muted" style="flex:1 1 100%">要新增或取消確定時間，請先登入管理者。</span><div style="flex:0 1 200px"><input id="admPin2" type="password" inputmode="numeric" placeholder="管理者密碼" aria-label="管理者密碼"></div><button id="admGo2">登入</button></div>
+    <div id="okEdit" hidden>
+      <p class="muted" style="margin-top:0">★ 是這班導師勾「可以」的時段。</p>
+      <div class="fgrid">
+        <div><label for="kCls">班級</label><input id="kCls" list="clsList" inputmode="numeric" maxlength="10" placeholder="例如 402"></div>
+        <div><label for="kDate">日期</label><input id="kDate" type="date"></div>
+        <div><label for="kSlot">節次</label><select id="kSlot"></select></div>
+        <div><label for="kTime">時間（可自行修改）</label><input id="kTime"></div>
+        <div style="grid-column:1/-1"><label for="kNote">備註（選填）</label><input id="kNote" maxlength="100" placeholder="例如：學生小明、家長視訊參加"></div>
+      </div>
+      <label class="row" style="margin-top:14px;color:var(--ink);font-size:17px;cursor:pointer"><input type="checkbox" id="kAll" style="width:26px;min-height:26px;margin:0"> 我、家長、導師都確定這個時間了</label>
+      <div class="row" style="margin-top:12px"><button id="kSave">✓ 標記為確定時間</button></div>
+    </div>
+  </div>
+  <div class="card"><h2>已確定的 IEP 會議</h2><p class="muted" style="margin-top:0">依日期排序，已經過去的會議會變淡。</p><div id="okList"></div></div>
+</section>
 </main>
 <div id="toast" role="status"></div>
 
@@ -161,6 +186,7 @@ function call(fn,arg){
   const d=demoLoad();
   if(fn==='remove'){d.rows=d.rows.filter(x=>x.cls!==arg.cls);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='login')return Promise.resolve({ok:true});
+  if(fn==='confirm'||fn==='unconfirm'){d.confirmed=(d.confirmed||[]).filter(k=>!(k.cls===arg.cls&&k.date===arg.date&&k.time===arg.time));if(fn==='confirm')d.confirmed.push({cls:arg.cls,date:arg.date,time:arg.time,note:arg.note,updated:now()});try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='submit'){const r={time:now(),cls:arg.cls,name:arg.name,slots:arg.slots,note:arg.note};const i=d.rows.findIndex(x=>x.cls===arg.cls);i>=0?d.rows[i]=r:d.rows.push(r);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   return Promise.resolve(d);
 }
@@ -171,7 +197,7 @@ const gradeOf=c=>/^\d/.test(c)?c[0]+'年級':'其他';
 const head=()=>'<tr><th></th>'+DAYS.map(d=>`<th>星期${d}</th>`).join('')+'</tr>';
 const sth=s=>`<th class="s">${s[0]}<small>${s[1]}</small></th>`;
 
-function setData(d){D=d||D;if(d&&d.title){$('ttl').textContent=d.title}renderCls();renderSum();renderNoteCls();if(cur)openCls(cur,true)}
+function setData(d){D=d||D;if(d&&d.title){$('ttl').textContent=d.title}renderCls();renderSum();renderNoteCls();renderOk();kFill();if(cur)openCls(cur,true)}
 
 /* ① 填寫 */
 const norm=s=>String(s||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[\s班年]/g,'').slice(0,10);
@@ -220,10 +246,10 @@ function renderSum(){
     D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)} 備註：${esc(r.note)}</p>`).join('');
 }
 function admUI(){$('admBtn').textContent=pin?'登出管理者':'管理者';$('admTip').hidden=!pin;if(pin)$('admBox').hidden=true}
-function setPin(p){pin=p;try{p?sessionStorage.setItem('iep-pin',p):sessionStorage.removeItem('iep-pin')}catch(e){}admUI();renderSum()}
+function setPin(p){pin=p;try{p?sessionStorage.setItem('iep-pin',p):sessionStorage.removeItem('iep-pin')}catch(e){}admUI();renderSum();renderOk()}
 $('admBtn').addEventListener('click',()=>{if(pin){setPin('');toast('已登出管理者')}else{$('admBox').hidden=!$('admBox').hidden;$('admPin').focus()}});
-function login(){const p=$('admPin').value.trim();if(!p)return;call('login',{pin:p}).then(()=>{$('admPin').value='';setPin(p);toast('已登入管理者')}).catch(e=>toast(e&&e.message||'登入失敗'))}
-$('admGo').addEventListener('click',login);$('admPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+function login(id){const p=$(id).value.trim();if(!p)return;call('login',{pin:p}).then(()=>{$(id).value='';setPin(p);toast('已登入管理者')}).catch(e=>toast(e&&e.message||'登入失敗'))}
+[['admGo','admPin'],['admGo2','admPin2']].forEach(([g,i])=>{$(g).addEventListener('click',()=>login(i));$(i).addEventListener('keydown',e=>{if(e.key==='Enter')login(i)})});
 $('status').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const c=b.dataset.rm;
   if(!window.confirm(`確定要刪除「${c}」班的資料嗎？刪除後無法復原。`))return;
   call('remove',{cls:c,pin}).then(d=>{setData(d);toast(`已刪除 ${c} 班的資料`)}).catch(e=>{toast(e&&e.message||'刪除失敗');if(/密碼/.test(e&&e.message))setPin('')})});
@@ -268,10 +294,35 @@ function msgText(){
 function paper(){const t=msgText();$('paper').textContent=t;$('lineBtn').href='https://line.me/R/share?text='+encodeURIComponent(t)}
 $('copy').addEventListener('click',()=>{const t=msgText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製，可以貼到 LINE 了')).catch(()=>{const r=document.createRange();r.selectNodeContents($('paper'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
 
+/* ④ 確定時間 */
+const ymd=v=>{const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d)};
+const fmtD=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?`${ymd(v).getMonth()+1}/${ymd(v).getDate()}（${WK[ymd(v).getDay()]}）`:v;
+function today(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`}
+function kFill(){const v=$('kDate').value,r=rec(norm($('kCls').value)),ok=new Set(r?r.slots:[]),w=v?WK[ymd(v).getDay()]:null,old=$('kSlot').value;
+  $('kSlot').innerHTML=SLOTS.map(s=>`<option value="${s[0]}" ${s[0]===old?'selected':''}>${w&&ok.has(`週${w} ${s[0]}`)?'★ ':''}${s[0]}（${s[1]}）</option>`).join('');kTime()}
+function kTime(){const s=SLOTS.find(x=>x[0]===$('kSlot').value);$('kTime').value=s?s[1]:''}
+$('kCls').addEventListener('input',kFill);$('kDate').addEventListener('change',kFill);$('kSlot').addEventListener('change',kTime);
+let okL=[];
+function renderOk(){
+  okL=(D.confirmed||[]).slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const t=today();
+  $('okList').innerHTML=okL.length?'<div class="scroll"><table class="okl"><tr><th>日期</th><th>時間</th><th>班級</th><th>備註</th>'+(pin?'<th></th>':'')+'</tr>'+
+    okL.map((c,i)=>`<tr class="${c.date<t?'past':''}"><td class="d">${esc(fmtD(c.date))}</td><td class="t">${esc(c.time)}</td><td>${esc(c.cls)}</td><td>${esc(c.note)}</td>${pin?`<td><button class="alt" data-un="${i}">取消</button></td>`:''}</tr>`).join('')+'</table></div>':'<p class="muted">還沒有確定的會議。</p>';
+  $('okLogin').hidden=!!pin;$('okEdit').hidden=!pin;
+}
+$('kSave').addEventListener('click',()=>{const cls=norm($('kCls').value),date=$('kDate').value,time=$('kTime').value.trim();
+  if(!cls||!date||!time)return toast('請填好班級、日期和時間');
+  if(!$('kAll').checked)return toast('請先勾選「我、家長、導師都確定這個時間了」');
+  $('kSave').disabled=true;
+  call('confirm',{cls,date,time,note:$('kNote').value.trim(),pin}).then(d=>{setData(d);$('kAll').checked=false;$('kNote').value='';toast(`已標記 ${cls} 班 ${fmtD(date)} ${time}`)})
+   .catch(e=>{toast(e&&e.message||'儲存失敗');if(/密碼/.test(e&&e.message))setPin('')}).finally(()=>$('kSave').disabled=false)});
+$('okList').addEventListener('click',e=>{const b=e.target.closest('[data-un]');if(!b)return;const c=okL[+b.dataset.un];
+  if(!window.confirm(`確定要取消 ${c.cls} 班 ${fmtD(c.date)} ${c.time} 這場會議嗎？`))return;
+  call('unconfirm',{cls:c.cls,date:c.date,time:c.time,pin}).then(d=>{setData(d);toast('已取消')}).catch(e=>toast(e&&e.message||'取消失敗'))});
+
 /* 分頁 */
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;
   document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
-  ['fill','sum','note'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);
+  ['fill','sum','note','ok'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);
   if(b.dataset.v!=='fill')call('getData').then(setData);
 });
 
