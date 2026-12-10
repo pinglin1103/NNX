@@ -74,6 +74,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .plist{display:block}.wk{margin-bottom:18px}.wkT{font-weight:700;color:#8E4A57;margin:4px 0 6px}
 .pick.avail{background:var(--card);color:#8E4A57;border:1.5px solid var(--accent)}
 .pick.off{border:1px dashed var(--line);background:transparent;opacity:.35;min-height:52px;border-radius:10px}
+.plist table.tt{min-width:0;border-spacing:3px}.plist .pick{min-height:46px;font-size:14px;padding:4px 2px}.plist th.s{font-size:14px}
 .tt th small{display:block;font-weight:400;color:var(--mute);font-size:13px}
 .popt{background:var(--card);color:var(--ink);border:1.5px solid var(--line);text-align:left;font-size:18px;min-height:60px;font-weight:700}
 .popt small{font-weight:400;color:var(--mute)}
@@ -213,11 +214,13 @@ function demoLoad(){let d=null;try{d=JSON.parse(localStorage.getItem('iep-demo')
 function call(fn,arg){
   if(GAS)return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](arg));
   if(API){
+    if(fn==='getSum')return fetch(API+'?view=sum&t='+Date.now()).then(r=>r.json()).then(chk);
     if(fn==='getCls')return fetch(API+'?cls='+encodeURIComponent(arg)+'&t='+Date.now()).then(r=>r.json()).then(chk);
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,data:arg})}).then(r=>r.json()).then(chk);
   }
   const d=demoLoad();
   if(fn==='setRange'){d.range={start:arg.start,end:arg.end};try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
+  if(fn==='getSum')return Promise.resolve({classes:d.classes,rows:d.rows.filter(r=>(r.role||'導師')==='導師')});
   if(fn==='getCls')return Promise.resolve({title:d.title,rows:d.rows.filter(r=>r.cls===arg)});
   if(fn==='remove'){d.rows=d.rows.filter(x=>!(x.cls===arg.cls&&(x.role||'導師')===arg.role));try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='login')return Promise.resolve({ok:true});
@@ -290,7 +293,7 @@ function showMatch(){const m=$('match'),r=rec(cur,role),cm=common(cur);if(!r){m.
   m.innerHTML='<b>✅ 填好了！請記得跟恩緹老師說一聲「已填好」，謝謝您！</b><br>'+(cm===null?`已收到！等${esc(otherRole(role))}也填好之後，系統會自動配對出雙方都可以的時間。`:
    cm.length?`🎉 IEP 會議確定時間：<b>${esc(head1(cm[0]))}</b>`+(role==='家長'?'<br><span class="muted">資源班林恩緹老師已收到通知，謝謝您！</span>':'')+(others(cm).length?`<br><span class="muted">其他重疊時間：${others(cm).map(esc).join('、')}</span>`:''):
    `目前導師和家長勾選的時段沒有重疊，請再看看粉色格子，或直接聯絡資源班林恩緹老師。`)}
-$('roleBox').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;role=b.dataset.role;
+$('roleBox').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;role=b.dataset.role;admUI();
   document.querySelectorAll('#roleBox button').forEach(x=>x.className=x===b?'':'ghost');
   $('q2').hidden=false;$('q2t').textContent=role==='家長'?'2. 您的孩子是哪一班？':'2. 您帶的是哪一班？';if(cur)openCls(cur);else $('other').focus()});
 $('plist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const k=b.dataset.k;sel.has(k)?sel.delete(k):sel.add(k);renderPick()});
@@ -323,10 +326,11 @@ function renderSum(){
   const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
   const chips=(ro)=>{const done=cl.filter(c=>rec(c,ro)),todo=cl.filter(c=>!rec(c,ro));
     return `<p><b>${ro}</b>　已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c,ro).time)}">${esc(c)}${pin?`<button class="del" data-rm="${esc(c)}" data-role="${ro}" aria-label="刪除 ${esc(c)} ${ro}">✕</button>`:''}</span>`).join('')||'—'}</p><p class="muted">${ro}未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`};
-  $('status').innerHTML=chips('導師')+chips('家長')+
+  $('status').innerHTML=chips('導師')+(pin?chips('家長'):'')+
     D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)}（${esc(r.role||'導師')}）備註：${esc(r.note)}</p>`).join('');
 }
-function admUI(){document.querySelectorAll('.tabs [data-v=sum],.tabs [data-v=note],.tabs [data-v=ok]').forEach(b=>b.hidden=!pin);$('admFill').hidden=!!pin;if(!pin&&!$('v-fill').hidden===false)document.querySelector('.tabs [data-v=fill]').click();
+function loadSum(){return call('getSum').then(d=>{if(d.classes)D.classes=d.classes;D.rows=D.rows.filter(r=>r.role==='家長').concat(d.rows||[]);setData()}).catch(e=>toast('讀取失敗：'+(e&&e.message||e)))}
+function admUI(){document.querySelectorAll('.tabs [data-v=note],.tabs [data-v=ok]').forEach(b=>b.hidden=!pin);document.querySelector('.tabs [data-v=sum]').hidden=!(pin||role==='導師');$('admFill').hidden=!!pin;if(!pin&&!$('v-fill').hidden===false)document.querySelector('.tabs [data-v=fill]').click();
   $('admBtn').textContent=pin?'登出管理者':'管理者';$('admTip').hidden=!pin;if(pin)$('admBox').hidden=true}
 function setPin(p){pin=p;try{p?sessionStorage.setItem('iep-pin',p):sessionStorage.removeItem('iep-pin')}catch(e){}admUI();if(p)load();else{D.rows=D.rows.filter(r=>r.cls===cur);D.confirmed=[]}renderSum();renderOk()}
 $('admBtn').addEventListener('click',()=>{if(pin){setPin('');toast('已登出管理者')}else{$('admBox').hidden=!$('admBox').hidden;$('admPin').focus()}});
@@ -337,7 +341,7 @@ $('status').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');i
   call('remove',{cls:c,role:ro,pin}).then(d=>{setData(d);toast(`已刪除 ${c} 班${ro}的資料`)}).catch(e=>{toast(e&&e.message||'刪除失敗');if(/密碼/.test(e&&e.message))setPin('')})});
 admUI();
 $('gf').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b){grade=b.dataset.g;renderSum()}});
-$('reload').addEventListener('click',load);
+$('reload').addEventListener('click',()=>pin?load():loadSum());
 
 /* ③ 家長通知單 */
 const WK='日一二三四五六';
@@ -425,7 +429,7 @@ $('okList').addEventListener('click',e=>{const b=e.target.closest('[data-un]');i
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;
   document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
   ['fill','sum','note','ok'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);
-  if(b.dataset.v!=='fill')load();
+  if(b.dataset.v!=='fill')(pin?load():loadSum());
 });
 
 if(!GAS&&!API)$('demo').style.display='block';
