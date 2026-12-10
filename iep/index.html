@@ -276,7 +276,7 @@ function renderPick(){
   $('cnt').textContent=sel.size;
 }
 function showMatch(){const m=$('match'),r=rec(cur,role),cm=common(cur);if(!r){m.hidden=true;return}m.hidden=false;
-  m.innerHTML=cm===null?`已收到！等${esc(otherRole(role))}也填好之後，系統會自動配對出雙方都可以的時間。`:
+  m.innerHTML='<b>✅ 填好了！請記得跟恩緹老師說一聲「已填好」，謝謝您！</b><br>'+cm===null?`已收到！等${esc(otherRole(role))}也填好之後，系統會自動配對出雙方都可以的時間。`:
    cm.length?`🎉 IEP 會議確定時間：<b>${esc(head1(cm[0]))}</b>`+(role==='家長'?'<br><span class="muted">資源班林恩緹老師已收到通知，謝謝您！</span>':'')+(others(cm).length?`<br><span class="muted">其他重疊時間：${others(cm).map(esc).join('、')}</span>`:''):
    `目前導師和家長勾選的時段沒有重疊，請再看看粉色格子，或直接聯絡資源班林恩緹老師。`}
 $('roleBox').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;role=b.dataset.role;
