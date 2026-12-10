@@ -289,7 +289,7 @@ $('send').addEventListener('click',()=>{
   if(!cur)return toast('請先選擇班級');
   if(!sel.size)return toast('請至少點選一個時段');
   if(role==='家長'&&!$('tname').value.trim()){$('tname').focus();return toast('請填寫孩子姓名')}
-  const order=[];SLOTS.forEach(s=>DAYS.forEach(d=>{const k=`週${d} ${s[0]}`;if(sel.has(k))order.push(k)}));
+  const order=role==='家長'?dateOpts(cur).filter(k=>sel.has(k)):[];if(role!=='家長')SLOTS.forEach(s=>DAYS.forEach(d=>{const k=`週${d} ${s[0]}`;if(sel.has(k))order.push(k)}));
   $('send').disabled=true;
   call('submit',{cls:cur,role,name:$('tname').value.trim(),note:$('tnote').value.trim(),slots:order})
    .then(d=>{mergeCls(cur,d);showMatch();toast('已送出，謝謝您！');$('match').scrollIntoView({behavior:'smooth',block:'center'})})
