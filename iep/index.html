@@ -105,22 +105,16 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .opt{display:flex;gap:8px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0;background:var(--bg)}
 .opt span{flex:1}.opt button{min-height:36px;padding:4px 12px}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-.paper{background:#fff;color:#222;border-radius:6px;padding:36px 40px;box-shadow:0 2px 12px rgba(0,0,0,.08);font-size:16px;line-height:1.8;max-width:794px;margin:0 auto}
-.paper h1{font-size:22px;text-align:center;margin:0 0 4px}.paper h4{text-align:center;margin:0 0 14px;font-size:17px;font-weight:400}
-.paper .cut{border-top:2px dashed #999;margin:22px 0 10px;text-align:center;font-size:13px;color:#777;line-height:0}.paper .cut span{background:#fff;padding:0 8px}
-.paper .ln{display:inline-block;min-width:120px;border-bottom:1px solid #444}
-.paper ul{list-style:none;padding:0;margin:4px 0}.paper li{margin:2px 0}
+.msg{background:#fff;color:#222;border-radius:16px;padding:20px 22px;box-shadow:0 2px 12px rgba(0,0,0,.08);font-size:17px;line-height:1.8;max-width:560px;margin:0 auto;white-space:pre-wrap;border-left:6px solid #06C755}
+.line{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:12px;background:#06C755;color:#fff;font-weight:700;text-decoration:none}
 </style>
   <div class="card">
-    <h2>產生家長會議通知單</h2>
+    <h2>家長會議通知（LINE 訊息）</h2>
     <div class="fgrid">
       <div><label for="nCls">班級</label><input id="nCls" list="clsList" inputmode="numeric" maxlength="10" placeholder="例如 402"><datalist id="clsList"></datalist></div>
-      <div><label for="nStu">學生姓名（可留白手寫）</label><input id="nStu"></div>
-      <div><label for="nTerm">學年度／學期</label><input id="nTerm" value="115學年度第二學期"></div>
-      <div><label for="nSchool">學校名稱</label><input id="nSchool" value="碧華國小"></div>
+      <div><label for="nStu">學生姓名（選填）</label><input id="nStu" placeholder="例如 小明"></div>
       <div><label for="nPlace">會議地點</label><input id="nPlace" value="資源班教室"></div>
-      <div><label for="nTeacher">聯絡老師</label><input id="nTeacher" value="林恩緹老師"></div>
-      <div><label for="nTel">聯絡資訊</label><input id="nTel" value="LINE：yapinglin"></div>
+      <div><label for="nTeacher">老師稱呼</label><input id="nTeacher" value="資源班林恩緹老師"></div>
     </div>
     <h3>候選會議時間</h3>
     <p class="muted" id="hint">先選日期與節次再按「加入」。★ 是這班導師勾選「可以」的時段。</p>
@@ -131,17 +125,14 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
     </div>
     <div class="row" style="margin-top:10px"><button id="add">加入這個時段</button></div>
     <div id="opts"></div>
-    <div style="margin-top:10px"><label for="nMore">其他說明（選填）</label><textarea id="nMore" rows="2" placeholder="例如：會議約 40 分鐘，將討論本學期學習目標與相關服務。"></textarea></div>
-    <div class="row" style="margin-top:14px"><button id="print">列印／存成 PDF</button><span class="muted">列印時只會印出下方通知單</span></div>
+    <div style="margin-top:10px"><label for="nMore">其他說明（選填）</label><input id="nMore" placeholder="例如：會議約 40 分鐘"></div>
+    <div class="row" style="margin-top:14px"><button id="copy">複製訊息</button><a class="line" id="lineBtn" href="#" target="_blank" rel="noopener">用 LINE 傳送</a></div>
   </div>
-  <div class="paper" id="paper"></div>
+  <div class="msg" id="paper"></div>
 </section>
 </main>
 <div id="toast" role="status"></div>
 
-<style>
-@media print{header,#demo,.card,#toast{display:none!important}body,main{background:#fff;margin:0;padding:0}.paper{box-shadow:none;padding:0;max-width:none}section{display:block!important}#v-fill,#v-sum{display:none!important}}
-</style>
 
 <script>
 {
@@ -258,33 +249,24 @@ $('oSlot').addEventListener('change',syncTime);
 $('add').addEventListener('click',()=>{
   const dt=dayOf();if(!dt)return toast('請先選日期');
   const w=WK[dt.getDay()];if(w==='日'||w==='六')toast('提醒：這天是週末');
-  opts.push(`${dt.getMonth()+1}月${dt.getDate()}日（${w}）${$('oSlot').value} ${$('oTime').value.trim()}`);
+  opts.push(`${dt.getMonth()+1}/${dt.getDate()}（${w}）${$('oTime').value.trim()}`);
   renderOpts();
 });
 function renderOpts(){$('opts').innerHTML=opts.map((o,i)=>`<div class="opt"><span>時段 ${i+1}：${esc(o)}</span><button class="alt" data-del="${i}">刪除</button></div>`).join('');paper()}
 $('opts').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){opts.splice(+b.dataset.del,1);renderOpts()}});
-['nStu','nTerm','nSchool','nPlace','nTeacher','nTel','nMore'].forEach(id=>$(id).addEventListener('input',paper));
-function paper(){
-  const v=id=>esc($(id).value.trim()),stu=v('nStu')||'<span class="ln"></span>',cls=esc($('nCls').value);
-  const list=opts.length?opts:['<span class="ln" style="min-width:300px"></span>'];
-  $('paper').innerHTML=`<h1>${v('nSchool')} 個別化教育計畫（IEP）會議通知單</h1><h4>${v('nTerm')}</h4>
-  <p>親愛的家長您好：</p>
-  <p>　　為了和您一起討論貴子弟 ${cls} 班 ${stu} 本學期的學習目標、評量方式與相關支持服務，學校預定召開「個別化教育計畫（IEP）會議」，誠摯邀請您撥冗出席。以下是學校可以安排的時段，請在回條上勾選您方便的時間，並將回條交給導師。確定時間後會再通知您。</p>
-  <p>會議地點：${v('nPlace')}</p>
-  ${$('nMore').value.trim()?`<p>${v('nMore')}</p>`:''}
-  <p>如有任何問題，歡迎聯絡：${v('nTeacher')||'<span class="ln"></span>'}　${v('nTel')}</p>
-  <p style="text-align:right">${v('nSchool')} 敬啟</p>
-  <div class="cut"><span>✂ 請沿虛線剪下，交回回條</span></div>
-  <h4 style="font-weight:700;margin-top:16px">IEP 會議回條</h4>
-  <p>學生姓名：${stu}　　班級：${cls}</p>
-  <p>□ 我可以出席，方便的時間是（可複選）：</p>
-  <ul>${list.map(o=>`<li>　　□ ${o}</li>`).join('')}<li>　　□ 以上時間都不方便，建議時間：<span class="ln" style="min-width:260px"></span></li></ul>
-  <p>參加方式：□ 親自到校　□ 電話／視訊參與</p>
-  <p>□ 無法出席，請學校先擬定內容，會後再與我說明</p>
-  <p>想和老師討論的事情：<span class="ln" style="min-width:380px"></span></p>
-  <p>家長簽名：<span class="ln" style="min-width:180px"></span>　聯絡電話：<span class="ln" style="min-width:180px"></span></p>`;
+['nStu','nPlace','nTeacher','nMore'].forEach(id=>$(id).addEventListener('input',paper));
+function msgText(){
+  const v=id=>$(id).value.trim(),stu=v('nStu'),cls=v('nCls');
+  const who=stu?`${stu}${cls?`（${cls}）`:''}`:(cls?`${cls}班孩子`:'孩子');
+  const L=['【IEP會議時間調查】','家長您好，我是'+(v('nTeacher')||'資源班老師')+'。',
+    `想邀請您參加${who}本學期的 IEP 會議，一起討論孩子的學習目標，地點在${v('nPlace')||'學校'}。`+(v('nMore')?v('nMore')+'。':''),
+    '','以下時段哪個比較方便呢？直接回覆數字就可以：'];
+  (opts.length?opts:['（請在上方加入時段）']).forEach((o,i)=>L.push(`${i+1}. ${o}`));
+  L.push('','都不方便的話，也歡迎告訴我您方便的時間，謝謝您！');
+  return L.join('\n');
 }
-$('print').addEventListener('click',()=>{try{window.print()}catch(e){toast('此預覽無法列印，正式網站可以')}});
+function paper(){const t=msgText();$('paper').textContent=t;$('lineBtn').href='https://line.me/R/share?text='+encodeURIComponent(t)}
+$('copy').addEventListener('click',()=>{const t=msgText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製，可以貼到 LINE 了')).catch(()=>{const r=document.createRange();r.selectNodeContents($('paper'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
 
 /* 分頁 */
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;
