@@ -147,7 +147,7 @@ rows:[{"time":"2026/12/08 15:20","cls":"101","name":"","slots":["週五 午休",
 const SLOTS=[['晨間活動','08:00–08:40'],['第一節','08:40–09:20'],['第二節','09:30–10:10'],['第三節','10:30–11:10'],['第四節','11:20–12:00'],['午休','12:40–13:20'],['第五節','13:30–14:10'],['第六節','14:20–15:00'],['第七節','15:20–16:00'],['放學後','16:00–16:40']];
 const DAYS=['一','二','三','四','五'];
 /* ▼ 部署好 Google Apps Script 後，把「網頁應用程式網址」貼在引號中間 ▼ */
-const API='';
+const API='https://script.google.com/macros/s/AKfycbyB5tyf-mA9dzEbqO4E7O2tvZfZN7sF96ciVJiS3-5kPDy828N-kXQJvlGM9CxrO50xwA/exec';
 const GAS=typeof google!=='undefined'&&google.script&&google.script.run;
 function chk(j){if(j&&j.error)throw new Error(j.error);return j}
 const $=id=>document.getElementById(id);
