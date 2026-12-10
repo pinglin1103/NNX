@@ -71,7 +71,10 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .matchbox b{color:#8E4A57}
 #roleBox button{font-size:19px}
 .q{font-size:19px;font-weight:700;margin:6px 0 10px}#q2{margin-top:14px}
-.plist{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.plist{display:block}.wk{margin-bottom:18px}.wkT{font-weight:700;color:#8E4A57;margin:4px 0 6px}
+.pick.avail{background:var(--card);color:#8E4A57;border:1.5px solid var(--accent)}
+.pick.off{border:1px dashed var(--line);background:transparent;opacity:.35;min-height:52px;border-radius:10px}
+.tt th small{display:block;font-weight:400;color:var(--mute);font-size:13px}
 .popt{background:var(--card);color:var(--ink);border:1.5px solid var(--line);text-align:left;font-size:18px;min-height:60px;font-weight:700}
 .popt small{font-weight:400;color:var(--mute)}
 .popt[aria-pressed=true]{background:#8E4A57;color:#fff;border-color:#8E4A57}.popt[aria-pressed=true] small{color:#fff}
@@ -261,15 +264,23 @@ function openCls(c,keep){
   if(par&&t&&!keep){const ok=new Set(dateOpts(c));sel=new Set([...sel].filter(k=>ok.has(k)))}
   $('stepT').textContent=par?`請勾選您可以的時間（${c} 班）`:`${c} 班導師：可以開會的時段`;
   $('tnameL').textContent=par?'孩子姓名':'填寫老師（選填）';$('tname').placeholder=par?'例如 郭小明':'';
-  $('had').textContent=par?(t?`以下是 ${c} 班導師可以的日期和時間，請點選您可以的（可以選好幾個，我們會安排最早的那一個）。`:`${c} 班導師還沒填寫可以的時間，請晚一點再回來，或直接聯絡資源班林恩緹老師。`)+(r?`您已在 ${r.time} 填過，可以修改後再送出。`:''):
+  $('had').textContent=par?(t?`下面是 ${c} 班導師可以的時間（有「可選」的格子）。請點選您也可以的格子，變成綠色「✓ 可以」就選好了，可以選好幾個，我們會安排最早的那一個。`:`${c} 班導師還沒填寫可以的時間，請晚一點再回來，或直接聯絡資源班林恩緹老師。`)+(r?`您已在 ${r.time} 填過，可以修改後再送出。`:''):
     (r?`您已在 ${r.time} 填過，可以直接修改後再送出。`:'點一下格子變成綠色就是「可以」，再點一下取消。')+(o?'粉色格子是家長已勾選可以的時段。':'');
   const blocked=par&&!t;$('formRow').hidden=blocked;$('sendRow').hidden=blocked;
   renderCls();renderPick();showMatch();
 }
 function renderPick(){
   const par=role==='家長',t=rec(cur,'導師');$('plist').hidden=!par;$('gridWrap').hidden=par;
-  if(par){const L=dateOpts(cur);$('plist').innerHTML=L.length?L.map(k=>{const on=sel.has(k);
-    return `<button class="popt" data-k="${esc(k)}" aria-pressed="${on}">${on?'✓ ':''}${esc(fmtD(k.slice(0,10))+' '+k.slice(11))}<br><small>${esc(slotT(k.slice(11)))}</small></button>`}).join(''):'<p class="muted">開會期間內沒有導師可以的日期，請直接聯絡資源班林恩緹老師。</p>';$('cnt').textContent=sel.size;return}
+  if(par){const L=dateOpts(cur);if(!L.length){$('plist').innerHTML='<p class="muted">開會期間內沒有導師可以的日期，請直接聯絡資源班林恩緹老師。</p>';$('cnt').textContent=sel.size;return}
+    const has=new Set(L),used=SLOTS.filter(s=>L.some(k=>k.slice(11)===s[0]));
+    const mon=d=>{const x=ymd(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return ds(x)};
+    const weeks=[...new Set(L.map(k=>mon(k.slice(0,10))))].sort();
+    $('plist').innerHTML=weeks.map((w,wi)=>{const days=[0,1,2,3,4].map(i=>{const x=ymd(w);x.setDate(x.getDate()+i);return ds(x)});
+      return `<div class="wk"><div class="wkT">第 ${wi+1} 週　${fmtD(days[0])} ～ ${fmtD(days[4])}</div><div class="scroll"><table class="tt"><tr><th></th>`+
+        days.map(d=>`<th>星期${WK[ymd(d).getDay()]}<small>${ymd(d).getMonth()+1}/${ymd(d).getDate()}</small></th>`).join('')+'</tr>'+
+        used.map(s=>'<tr>'+sth(s)+days.map(d=>{const k=d+' '+s[0];if(!has.has(k))return '<td><div class="pick off"></div></td>';const on=sel.has(k);
+          return `<td><button class="pick${on?'':' avail'}" data-k="${k}" aria-pressed="${on}" aria-label="${esc(fmtD(d)+s[0])}">${on?'✓ 可以':'可選'}</button></td>`}).join('')+'</tr>').join('')+'</table></div></div>'}).join('');
+    $('cnt').textContent=sel.size;return}
   const o=rec(cur,otherRole(role)),os=new Set(o?o.slots.map(wkOf):[]),orl=otherRole(role);
   $('pickT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const k=`週${d} ${s[0]}`,on=sel.has(k),oh=os.has(k);
     return `<td><button class="pick${on&&oh?' both':!on&&oh?' hint':''}" data-k="${k}" aria-pressed="${on}" aria-label="星期${d}${s[0]}">${on&&oh?'✓ 雙方都可以':on?'✓ 可以':oh?`<small>${orl}可以</small>`:''}</button></td>`}).join('')+'</tr>').join('');
@@ -282,7 +293,7 @@ function showMatch(){const m=$('match'),r=rec(cur,role),cm=common(cur);if(!r){m.
 $('roleBox').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;role=b.dataset.role;
   document.querySelectorAll('#roleBox button').forEach(x=>x.className=x===b?'':'ghost');
   $('q2').hidden=false;$('q2t').textContent=role==='家長'?'2. 您的孩子是哪一班？':'2. 您帶的是哪一班？';if(cur)openCls(cur);else $('other').focus()});
-$('plist').addEventListener('click',e=>{const b=e.target.closest('.popt');if(!b)return;const k=b.dataset.k;sel.has(k)?sel.delete(k):sel.add(k);renderPick()});
+$('plist').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const k=b.dataset.k;sel.has(k)?sel.delete(k):sel.add(k);renderPick()});
 function go(){const v=norm($('other').value);if(!role)return toast('請先回答「您是？」');if(!v)return toast('請先輸入班級');$('go').disabled=true;$('other').value=v;return call('getCls',v).then(d=>{mergeCls(v,d);openCls(v);$('step2').scrollIntoView({behavior:'smooth'})}).catch(e=>toast('讀取失敗：'+(e&&e.message||e))).finally(()=>$('go').disabled=false);$('other').value=v;openCls(v);$('step2').scrollIntoView({behavior:'smooth'})}
 $('go').addEventListener('click',go);
 $('other').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
