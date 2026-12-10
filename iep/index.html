@@ -63,6 +63,8 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
 .heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
+.cal td{vertical-align:top}.mt{position:relative;background:color-mix(in srgb,var(--accent) 16%,var(--card));border:1.5px solid var(--accent);border-radius:10px;padding:6px 8px;margin-bottom:4px;font-size:15px;line-height:1.35}.mt b{color:#8E4A57}.mt small{display:block;color:var(--mute);font-size:13px}.mt0{min-height:52px;border:1px dashed var(--line);border-radius:10px;opacity:.5}
+.mt .x{position:absolute;top:4px;right:4px;min-height:24px;padding:0 7px;font-size:12px;border-radius:99px;background:var(--sub)}
 .pick.busy,.heat.busy{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;line-height:1.3;color:var(--mute);background:repeating-linear-gradient(135deg,var(--bg) 0 6px,color-mix(in srgb,var(--line) 60%,transparent) 6px 12px);border:1px solid var(--line);min-height:52px;border-radius:10px}
 .pick.hint{background:color-mix(in srgb,var(--accent) 16%,var(--card));color:#8E4A57;border-style:solid}
 .pick.both{background:#8E4A57;border-color:#8E4A57}
@@ -187,7 +189,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
     <pre id="sumTxt" class="msg" style="margin-top:12px;max-width:none;font-family:inherit"></pre>
     <div class="row" style="margin-top:10px"><button id="sCopy">複製總表</button><span class="muted">可直接貼到 LINE</span></div>
   </div>
-  <div class="card"><h2>已排定日期的 IEP 會議</h2><p class="muted" style="margin-top:0">依日期排序，已經過去的會議會變淡。</p><div id="okList"></div></div>
+  <div class="card"><h2>已排定日期的 IEP 會議</h2><p class="muted" style="margin-top:0">一週一張課表，已經過去的週會變淡。</p><div id="okList"></div></div>
 </section>
 </main>
 <div id="toast" role="status"></div>
@@ -415,8 +417,18 @@ $('sTitle').addEventListener('input',renderSumTxt);
 $('sCopy').addEventListener('click',()=>{const t=sumText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製總表')).catch(()=>{const r=document.createRange();r.selectNodeContents($('sumTxt'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
 function renderOk(){renderAuto();renderSumTxt();if(D.range&&document.activeElement!==$('rStart')&&document.activeElement!==$('rEnd')){$('rStart').value=D.range.start||'';$('rEnd').value=D.range.end||''}
   okL=(D.confirmed||[]).slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const t=today();
-  $('okList').innerHTML=okL.length?'<div class="scroll"><table class="okl"><tr><th>日期</th><th>時間</th><th>班級</th><th>備註</th>'+(pin?'<th></th>':'')+'</tr>'+
-    okL.map((c,i)=>`<tr class="${c.date<t?'past':''}"><td class="d">${esc(fmtD(c.date))}</td><td class="t">${esc(c.time)}</td><td>${esc(c.cls)}</td><td>${esc(c.note)}</td>${pin?`<td><button class="alt" data-un="${i}">取消</button></td>`:''}</tr>`).join('')+'</table></div>':'<p class="muted">還沒有確定的會議。</p>';
+  const slotOf=tm=>{const a=String(tm).split(/[–-]/)[0].replace(/^(\d):/,'0$1:');const x=SLOTS.find(q=>q[1].startsWith(a));return x?x[0]:'其他時間'};
+  if(!okL.length){$('okList').innerHTML='<p class="muted">還沒有確定的會議。</p>'}else{
+    const rowsU=SLOTS.map(q=>q[0]).filter(n=>okL.some(c=>slotOf(c.time)===n));if(okL.some(c=>slotOf(c.time)==='其他時間'))rowsU.push('其他時間');
+    const mon=d=>{const x=ymd(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return ds(x)};
+    const weeks=[...new Set(okL.map(c=>mon(c.date)))].sort();
+    $('okList').innerHTML=weeks.map(w=>{const days=[0,1,2,3,4].map(k=>{const x=ymd(w);x.setDate(x.getDate()+k);return ds(x)}),past=days[4]<t;
+      return `<div class="wk"${past?' style="opacity:.45"':''}><div class="wkT">${fmtD(days[0])} ～ ${fmtD(days[4])}</div><div class="scroll"><table class="tt cal"><tr><th></th>`+
+        days.map(d=>`<th>星期${WK[ymd(d).getDay()]}<small>${ymd(d).getMonth()+1}/${ymd(d).getDate()}</small></th>`).join('')+'</tr>'+
+        rowsU.map(n=>{const sl=SLOTS.find(q=>q[0]===n);return `<tr><th class="s">${n}${sl?`<small>${sl[1]}</small>`:''}</th>`+days.map(d=>{
+          const L=okL.map((c,i)=>({c,i})).filter(o=>o.c.date===d&&slotOf(o.c.time)===n);
+          return `<td>${L.length?L.map(o=>`<div class="mt"><b>${esc(o.c.cls)}</b> ${esc(stuOf(o.c))}<small>${esc(String(o.c.time).split(/[–-]/)[0].replace(/^0/,''))}</small>${pin?`<button class="x" data-un="${o.i}" aria-label="取消 ${esc(o.c.cls)}">✕</button>`:''}</div>`).join(''):'<div class="mt0"></div>'}</td>`}).join('')+'</tr>'}).join('')+'</table></div></div>'}).join('');
+  }
   $('okLogin').hidden=!!pin;$('okEdit').hidden=!pin;
 }
 $('kSave').addEventListener('click',()=>{const cls=norm($('kCls').value),date=$('kDate').value,time=$('kTime').value.trim();
