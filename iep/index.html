@@ -61,7 +61,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .pick{width:100%;min-height:52px;background:var(--bg);color:var(--mute);border:1.5px dashed var(--line);border-radius:10px;font-weight:400}
 .pick[aria-pressed=true]{background:var(--main);color:#fff;border:1.5px solid var(--deep);font-weight:700}
 .heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
-.heat b{font-size:20px;display:block}
+.heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
 .chip.ok{background:var(--main);color:#fff;border-color:var(--main)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:12px 22px;border-radius:14px;display:none;z-index:9}
@@ -213,12 +213,12 @@ function renderSum(){
   const map={};rows.forEach(r=>r.slots.forEach(k=>(map[k]=map[k]||[]).push(r.cls)));
   const max=Math.max(1,...Object.values(map).map(a=>a.length));
   $('sumT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const a=map[`週${d} ${s[0]}`]||[],p=Math.round(a.length/max*85);
-    return `<td><div class="heat" style="background:color-mix(in srgb,var(--main) ${p}%,var(--card));${p>55?'color:#fff':''}">${a.length?`<b>${a.length} 班</b>${a.map(esc).join('、')}`:''}</div></td>`}).join('')+'</tr>').join('');
+    return `<td><div class="heat" style="background:color-mix(in srgb,var(--main) ${p}%,var(--card));${p>55?'color:#fff':''}">${a.map(esc).join('、')}</div></td>`}).join('')+'</tr>').join('');
   const top=Object.entries(map).sort((a,b)=>b[1].length-a[1].length).slice(0,5);
-  $('best').innerHTML=top.length?top.map(([k,a],i)=>`<div style="margin:6px 0"><b>${i+1}. ${esc(k.replace('週','星期'))}</b>（${a.length} 班）<span class="muted">${a.map(esc).join('、')}</span></div>`).join(''):'<p class="muted">還沒有老師填寫。</p>';
+  $('best').innerHTML=top.length?top.map(([k,a],i)=>`<div style="margin:6px 0"><b>${i+1}. ${esc(k.replace('週','星期'))}</b>　<span class="muted">${a.map(esc).join('、')}</span></div>`).join(''):'<p class="muted">還沒有老師填寫。</p>';
   const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
   const done=cl.filter(rec),todo=cl.filter(c=>!rec(c));
-  $('status').innerHTML=`<p>已填 ${done.length} 班：${done.map(c=>`<span class="chip ok" title="${esc(rec(c).time)}">${esc(c)}</span>`).join('')||'—'}</p><p>未填 ${todo.length} 班：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`+
+  $('status').innerHTML=`<p>已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c).time)}">${esc(c)}</span>`).join('')||'—'}</p><p>未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`+
     D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)} 備註：${esc(r.note)}</p>`).join('');
 }
 $('gf').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b){grade=b.dataset.g;renderSum()}});
