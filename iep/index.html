@@ -114,7 +114,6 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
     <p class="muted">顏色越深代表能開會的班級越多。</p>
     <div class="scroll"><table class="tt" id="sumT"></table></div>
   </div>
-  <div class="card"><h2>最多班級能開的時段</h2><div id="best"></div></div>
   <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">填寫狀況</h2><button class="ghost" id="admBtn">管理者</button></div>
     <div class="row" id="admBox" hidden style="margin:10px 0"><div style="flex:0 1 200px"><input id="admPin" type="password" inputmode="numeric" placeholder="管理者密碼" aria-label="管理者密碼"></div><button id="admGo">登入</button></div>
     <p class="muted" id="admTip" hidden>管理者模式：按班級旁的 ✕ 可刪除那一班的資料。</p>
@@ -310,8 +309,6 @@ function renderSum(){
   const max=Math.max(1,...Object.values(map).map(a=>a.length));
   $('sumT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const a=map[`週${d} ${s[0]}`]||[],p=Math.round(a.length/max*85);
     return `<td><div class="heat" style="background:color-mix(in srgb,var(--main) ${p}%,var(--card));${p>55?'color:#fff':''}">${a.map(esc).join('、')}</div></td>`}).join('')+'</tr>').join('');
-  const top=Object.entries(map).sort((a,b)=>b[1].length-a[1].length).slice(0,5);
-  $('best').innerHTML=top.length?top.map(([k,a],i)=>`<div style="margin:6px 0"><b>${i+1}. ${esc(k.replace('週','星期'))}</b>　<span class="muted">${a.map(esc).join('、')}</span></div>`).join(''):'<p class="muted">還沒有老師填寫。</p>';
   const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
   const chips=(ro)=>{const done=cl.filter(c=>rec(c,ro)),todo=cl.filter(c=>!rec(c,ro));
     return `<p><b>${ro}</b>　已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c,ro).time)}">${esc(c)}${pin?`<button class="del" data-rm="${esc(c)}" data-role="${ro}" aria-label="刪除 ${esc(c)} ${ro}">✕</button>`:''}</span>`).join('')||'—'}</p><p class="muted">${ro}未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`};
