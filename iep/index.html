@@ -64,6 +64,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
 .chip.ok{background:var(--main);color:#fff;border-color:var(--main)}
+.chip .del{min-height:28px;padding:0 8px;margin-left:6px;border-radius:99px;background:#8E4A57;font-size:13px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:12px 22px;border-radius:14px;display:none;z-index:9}
 </style>
 
@@ -93,7 +94,10 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
     <div class="scroll"><table class="tt" id="sumT"></table></div>
   </div>
   <div class="card"><h2>最多班級能開的時段</h2><div id="best"></div></div>
-  <div class="card"><h2>填寫狀況</h2><div id="status"></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">填寫狀況</h2><button class="ghost" id="admBtn">管理者</button></div>
+    <div class="row" id="admBox" hidden style="margin:10px 0"><div style="flex:0 1 200px"><input id="admPin" type="password" inputmode="numeric" placeholder="管理者密碼" aria-label="管理者密碼"></div><button id="admGo">登入</button></div>
+    <p class="muted" id="admTip" hidden>管理者模式：按班級旁的 ✕ 可刪除那一班的資料。</p>
+    <div id="status"></div></div>
 </section>
 
 <section id="v-note" hidden>
@@ -152,7 +156,8 @@ const GAS=typeof google!=='undefined'&&google.script&&google.script.run;
 function chk(j){if(j&&j.error)throw new Error(j.error);return j}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let D={classes:[],rows:[]},cur='',sel=new Set(),grade='全部',opts=[];
+let D={classes:[],rows:[]},cur='',sel=new Set(),grade='全部',opts=[],pin='';
+try{pin=sessionStorage.getItem('iep-pin')||''}catch(e){}
 
 function now(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`}
 function demoLoad(){let d=null;try{d=JSON.parse(localStorage.getItem('iep-demo'))}catch(e){}return d||JSON.parse(JSON.stringify(SEED))}
@@ -163,6 +168,8 @@ function call(fn,arg){
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,data:arg})}).then(r=>r.json()).then(chk);
   }
   const d=demoLoad();
+  if(fn==='remove'){d.rows=d.rows.filter(x=>x.cls!==arg.cls);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
+  if(fn==='login')return Promise.resolve({ok:true});
   if(fn==='submit'){const r={time:now(),cls:arg.cls,name:arg.name,slots:arg.slots,note:arg.note};const i=d.rows.findIndex(x=>x.cls===arg.cls);i>=0?d.rows[i]=r:d.rows.push(r);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   return Promise.resolve(d);
 }
@@ -218,9 +225,18 @@ function renderSum(){
   $('best').innerHTML=top.length?top.map(([k,a],i)=>`<div style="margin:6px 0"><b>${i+1}. ${esc(k.replace('週','星期'))}</b>　<span class="muted">${a.map(esc).join('、')}</span></div>`).join(''):'<p class="muted">還沒有老師填寫。</p>';
   const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
   const done=cl.filter(rec),todo=cl.filter(c=>!rec(c));
-  $('status').innerHTML=`<p>已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c).time)}">${esc(c)}</span>`).join('')||'—'}</p><p>未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`+
+  $('status').innerHTML=`<p>已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c).time)}">${esc(c)}${pin?`<button class="del" data-rm="${esc(c)}" aria-label="刪除 ${esc(c)}">✕</button>`:''}</span>`).join('')||'—'}</p><p>未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`+
     D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)} 備註：${esc(r.note)}</p>`).join('');
 }
+function admUI(){$('admBtn').textContent=pin?'登出管理者':'管理者';$('admTip').hidden=!pin;if(pin)$('admBox').hidden=true}
+function setPin(p){pin=p;try{p?sessionStorage.setItem('iep-pin',p):sessionStorage.removeItem('iep-pin')}catch(e){}admUI();renderSum()}
+$('admBtn').addEventListener('click',()=>{if(pin){setPin('');toast('已登出管理者')}else{$('admBox').hidden=!$('admBox').hidden;$('admPin').focus()}});
+function login(){const p=$('admPin').value.trim();if(!p)return;call('login',{pin:p}).then(()=>{$('admPin').value='';setPin(p);toast('已登入管理者')}).catch(e=>toast(e&&e.message||'登入失敗'))}
+$('admGo').addEventListener('click',login);$('admPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+$('status').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const c=b.dataset.rm;
+  if(!window.confirm(`確定要刪除「${c}」班的資料嗎？刪除後無法復原。`))return;
+  call('remove',{cls:c,pin}).then(d=>{setData(d);toast(`已刪除 ${c} 班的資料`)}).catch(e=>{toast(e&&e.message||'刪除失敗');if(/密碼/.test(e&&e.message))setPin('')})});
+admUI();
 $('gf').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b){grade=b.dataset.g;renderSum()}});
 $('reload').addEventListener('click',()=>call('getData').then(setData));
 
