@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-TW"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IEP會議時間選填 by NNX</title>
+<meta name="claude:search" content="學校IEP會議時間調查網站。導師點選班級後在星期與節次的課表格子上勾選可開會的時段，系統自動彙整成依人數深淺上色的熱度課表，並列出已填與未填班級。另可輸入候選日期時間，產生附回條的家長會議通知單列印。莫蘭迪色系。">
+<style>
+/* VOICE 溫和、清楚、給忙碌老師一眼就懂
+   IDEA 學校的紙本課表＋家長聯絡單
+   PICTURE 可點選的星期×節次課表本身
+   COLOUR 莫蘭迪：鼠尾草綠為主、奶茶為輔、乾燥玫瑰為重點
+   TYPE Noto Sans TC；LAYOUT 單欄、分頁籤、窄螢幕可橫向捲動課表 */
+:root{color-scheme:light dark;--bg:light-dark(#F2EFEA,#252422);--card:light-dark(#fff,#33312e);--main:#A7B8A8;--deep:light-dark(#6F8670,#A7B8A8);--sub:#C9B6A6;--accent:#B5838D;--ink:light-dark(#4A4A48,#ECE7E0);--mute:light-dark(#8A8580,#A9A39C);--line:light-dark(#DDD6CE,#4A4743)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+h2{font-size:21px;margin:0 0 10px}h3{font-size:18px;margin:14px 0 8px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 18px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer;font-weight:700}
+button.alt{background:var(--sub)}button.ghost{background:transparent;color:var(--deep);border:1.5px solid var(--main)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select,textarea{min-height:44px;font-size:16px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);width:100%}
+label{display:block;font-size:15px;color:var(--mute);margin-bottom:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.muted{color:var(--mute);font-size:15px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:#B98C8F;color:#fff;padding:18px max(4vw,16px) 0}
+header h1{margin:0;font-size:clamp(24px,4vw,32px);line-height:1.15}
+header p{margin:4px 0 12px;opacity:.9;font-size:15px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border-radius:12px 12px 0 0;background:rgba(255,255,255,.18);font-weight:700}
+.tabs button[aria-selected=true]{background:var(--bg);color:#9A6E72}
+#demo{display:none;background:#E9DCCF;color:#5a4a3c;font-size:14px;padding:6px 16px;text-align:center}
+</style>
+<header>
+  <h1 id="ttl">IEP會議時間選填 by NNX</h1>
+  <p id="sub">請在課表上點選您的班級可以開會的時段，可選多個</p>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-v="fill" aria-selected="true">① 填寫時段</button>
+    <button role="tab" data-v="sum" aria-selected="false">② 查看彙整</button>
+    <button role="tab" data-v="note" aria-selected="false">③ 家長通知單</button>
+  </nav>
+</header>
+<div id="demo">預覽模式：還沒連上 Google 試算表，資料只存在這台電腦的瀏覽器裡（範例資料取自目前的試算表）。</div>
+
+<style>
+.cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.cls button{background:var(--card);color:var(--ink);border:1.5px solid var(--line);font-size:19px;position:relative}
+.cls button.done::after{content:"✓";position:absolute;top:2px;right:6px;font-size:13px;color:var(--deep)}
+.cls button[aria-pressed=true]{background:var(--main);border-color:var(--deep);color:#fff}
+.grade{font-size:14px;color:var(--mute);margin:10px 0 4px}
+table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
+.tt th{font-size:15px;font-weight:700;padding:4px;color:var(--deep)}
+.tt th.s{text-align:left;white-space:nowrap}.tt th.s small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.tt td{padding:0}
+.pick{width:100%;min-height:52px;background:var(--bg);color:var(--mute);border:1.5px dashed var(--line);border-radius:10px;font-weight:400}
+.pick[aria-pressed=true]{background:var(--main);color:#fff;border:1.5px solid var(--deep);font-weight:700}
+.heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
+.heat b{font-size:20px;display:block}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
+.chip.ok{background:var(--main);color:#fff;border-color:var(--main)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:12px 22px;border-radius:14px;display:none;z-index:9}
+</style>
+
+<main>
+<section id="v-fill">
+  <div class="card"><h2>步驟一：請輸入您的班級</h2>
+    <div class="row"><div style="flex:0 1 220px"><label for="other">班級（例如 402）</label><input id="other" inputmode="numeric" maxlength="10" placeholder="402" style="font-size:22px"></div>
+    <button id="go" style="align-self:flex-end">開始填寫</button></div>
+    <p class="muted" style="margin:8px 0 0">同一個班級再填一次，會帶出上次的勾選，可以直接修改。</p>
+  </div>
+  <div class="card" id="step2" hidden>
+    <h2>步驟二：<span id="who"></span> 可以開會的時段</h2>
+    <p class="muted" id="had">點一下格子變成綠色就是「可以」，再點一下取消。</p>
+    <div class="scroll"><table class="tt" id="pickT"></table></div>
+    <div class="row" style="margin-top:12px">
+      <div style="flex:1 1 180px"><label for="tname">填寫老師（選填）</label><input id="tname" maxlength="30"></div>
+      <div style="flex:2 1 260px"><label for="tnote">備註（選填）</label><input id="tnote" maxlength="200" placeholder="例如：週三下午需先告知"></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button id="send">送出（已選 <span id="cnt">0</span> 個時段）</button><button class="ghost" id="clr">全部清除</button></div>
+  </div>
+</section>
+
+<section id="v-sum" hidden>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">彙整課表</h2><button class="ghost" id="reload">重新整理</button></div>
+    <div class="row" id="gf" style="margin:10px 0"></div>
+    <p class="muted">顏色越深代表能開會的班級越多。</p>
+    <div class="scroll"><table class="tt" id="sumT"></table></div>
+  </div>
+  <div class="card"><h2>最多班級能開的時段</h2><div id="best"></div></div>
+  <div class="card"><h2>填寫狀況</h2><div id="status"></div></div>
+</section>
+
+<section id="v-note" hidden>
+<style>
+.opt{display:flex;gap:8px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0;background:var(--bg)}
+.opt span{flex:1}.opt button{min-height:36px;padding:4px 12px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.paper{background:#fff;color:#222;border-radius:6px;padding:36px 40px;box-shadow:0 2px 12px rgba(0,0,0,.08);font-size:16px;line-height:1.8;max-width:794px;margin:0 auto}
+.paper h1{font-size:22px;text-align:center;margin:0 0 4px}.paper h4{text-align:center;margin:0 0 14px;font-size:17px;font-weight:400}
+.paper .cut{border-top:2px dashed #999;margin:22px 0 10px;text-align:center;font-size:13px;color:#777;line-height:0}.paper .cut span{background:#fff;padding:0 8px}
+.paper .ln{display:inline-block;min-width:120px;border-bottom:1px solid #444}
+.paper ul{list-style:none;padding:0;margin:4px 0}.paper li{margin:2px 0}
+</style>
+  <div class="card">
+    <h2>產生家長會議通知單</h2>
+    <div class="fgrid">
+      <div><label for="nCls">班級</label><input id="nCls" list="clsList" inputmode="numeric" maxlength="10" placeholder="例如 402"><datalist id="clsList"></datalist></div>
+      <div><label for="nStu">學生姓名（可留白手寫）</label><input id="nStu"></div>
+      <div><label for="nTerm">學年度／學期</label><input id="nTerm" value="115學年度第二學期"></div>
+      <div><label for="nSchool">學校名稱</label><input id="nSchool" value="碧華國小"></div>
+      <div><label for="nPlace">會議地點</label><input id="nPlace" value="資源班教室"></div>
+      <div><label for="nTeacher">聯絡老師</label><input id="nTeacher" value="林恩緹老師"></div>
+      <div><label for="nTel">聯絡資訊</label><input id="nTel" value="LINE：yapinglin"></div>
+    </div>
+    <h3>候選會議時間</h3>
+    <p class="muted" id="hint">先選日期與節次再按「加入」。★ 是這班導師勾選「可以」的時段。</p>
+    <div class="fgrid">
+      <div><label for="oDate">日期</label><input id="oDate" type="date"></div>
+      <div><label for="oSlot">節次</label><select id="oSlot"></select></div>
+      <div><label for="oTime">時間（可自行修改）</label><input id="oTime"></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="add">加入這個時段</button></div>
+    <div id="opts"></div>
+    <div style="margin-top:10px"><label for="nMore">其他說明（選填）</label><textarea id="nMore" rows="2" placeholder="例如：會議約 40 分鐘，將討論本學期學習目標與相關服務。"></textarea></div>
+    <div class="row" style="margin-top:14px"><button id="print">列印／存成 PDF</button><span class="muted">列印時只會印出下方通知單</span></div>
+  </div>
+  <div class="paper" id="paper"></div>
+</section>
+</main>
+<div id="toast" role="status"></div>
+
+<style>
+@media print{header,#demo,.card,#toast{display:none!important}body,main{background:#fff;margin:0;padding:0}.paper{box-shadow:none;padding:0;max-width:none}section{display:block!important}#v-fill,#v-sum{display:none!important}}
+</style>
+
+<script>
+{
+const SEED={title:'IEP會議時間選填 by NNX',subtitle:'請在課表上點選您的班級可以開會的時段，可選多個',
+classes:['101','103','104','105','106','109','111','402','403','405','603','606','618'],
+rows:[{"time":"2026/12/08 15:20","cls":"101","name":"","slots":["週五 午休","週五 第五節","週五 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"103","name":"","slots":["週四 午休","週五 午休","週一 第五節","週二 第五節","週四 第五節","週五 第五節"],"note":""},{"time":"2026/12/08 15:20","cls":"104","name":"","slots":["週一 第六節","週四 第六節","週一 第七節","週四 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"105","name":"","slots":["週一 第七節","週四 第七節","週五 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"106","name":"","slots":["週一 第五節","週四 第五節","週五 第五節"],"note":""},{"time":"2026/12/08 15:20","cls":"109","name":"","slots":["週一 第五節","週四 第五節","週五 第五節","週一 第六節","週四 第六節","週五 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"111","name":"","slots":["週二 第三節","週五 第三節"],"note":""},{"time":"2026/12/08 15:20","cls":"402","name":"","slots":["週三 第一節","週二 第三節","週二 第四節","週三 第四節","週一 第五節","週二 第五節","週一 第六節","週二 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"403","name":"","slots":["週二 第三節","週四 第五節","週五 第六節","週二 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"405","name":"","slots":["週一 第二節","週三 第二節"],"note":""},{"time":"2026/12/08 15:20","cls":"603","name":"","slots":["週三 第一節","週三 第二節","週一 第五節","週二 第五節","週一 第六節","週二 第六節"],"note":""},{"time":"2026/12/08 15:20","cls":"606","name":"","slots":["週一 第二節","週四 第二節","週五 第三節","週五 第四節","週四 午休","週一 第五節","週二 第五節","週五 第五節","週一 第六節","週二 第六節","週四 第七節","週五 第七節"],"note":""},{"time":"2026/12/08 15:20","cls":"618","name":"","slots":["週四 第一節","週三 第二節","週二 第四節","週二 第五節","週二 第六節","週一 第七節"],"note":""}]};
+const SLOTS=[['晨間活動','08:00–08:40'],['第一節','08:40–09:20'],['第二節','09:30–10:10'],['第三節','10:30–11:10'],['第四節','11:20–12:00'],['午休','12:40–13:20'],['第五節','13:30–14:10'],['第六節','14:20–15:00'],['第七節','15:20–16:00'],['放學後','16:00–16:40']];
+const DAYS=['一','二','三','四','五'];
+/* ▼ 部署好 Google Apps Script 後，把「網頁應用程式網址」貼在引號中間 ▼ */
+const API='';
+const GAS=typeof google!=='undefined'&&google.script&&google.script.run;
+function chk(j){if(j&&j.error)throw new Error(j.error);return j}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let D={classes:[],rows:[]},cur='',sel=new Set(),grade='全部',opts=[];
+
+function now(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`}
+function demoLoad(){let d=null;try{d=JSON.parse(localStorage.getItem('iep-demo'))}catch(e){}return d||JSON.parse(JSON.stringify(SEED))}
+function call(fn,arg){
+  if(GAS)return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](arg));
+  if(API){
+    if(fn==='getData')return fetch(API+'?action=getData&t='+Date.now()).then(r=>r.json()).then(chk);
+    return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,data:arg})}).then(r=>r.json()).then(chk);
+  }
+  const d=demoLoad();
+  if(fn==='submit'){const r={time:now(),cls:arg.cls,name:arg.name,slots:arg.slots,note:arg.note};const i=d.rows.findIndex(x=>x.cls===arg.cls);i>=0?d.rows[i]=r:d.rows.push(r);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
+  return Promise.resolve(d);
+}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
+const rec=c=>D.rows.find(r=>r.cls===c);
+const allCls=()=>[...new Set([...D.classes,...D.rows.map(r=>r.cls)])].sort();
+const gradeOf=c=>/^\d/.test(c)?c[0]+'年級':'其他';
+const head=()=>'<tr><th></th>'+DAYS.map(d=>`<th>星期${d}</th>`).join('')+'</tr>';
+const sth=s=>`<th class="s">${s[0]}<small>${s[1]}</small></th>`;
+
+function setData(d){D=d||D;if(d&&d.title){$('ttl').textContent=d.title}renderCls();renderSum();renderNoteCls();if(cur)openCls(cur,true)}
+
+/* ① 填寫 */
+const norm=s=>String(s||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[\s班年]/g,'').slice(0,10);
+function renderCls(){}
+function openCls(c,keep){
+  cur=c;const r=rec(c);
+  if(!keep){sel=new Set(r?r.slots:[]);$('tname').value=r?r.name:'';$('tnote').value=r?r.note:''}
+  $('who').textContent=c+' 班';$('step2').hidden=false;
+  $('had').textContent=r?`這班已在 ${r.time} 填過，可以直接修改後再送出。`:'點一下格子變成綠色就是「可以」，再點一下取消。';
+  renderCls();renderPick();
+}
+function renderPick(){
+  $('pickT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const k=`週${d} ${s[0]}`,on=sel.has(k);return `<td><button class="pick" data-k="${k}" aria-pressed="${on}" aria-label="星期${d}${s[0]}">${on?'✓ 可以':''}</button></td>`}).join('')+'</tr>').join('');
+  $('cnt').textContent=sel.size;
+}
+function go(){const v=norm($('other').value);if(!v)return toast('請先輸入班級');$('other').value=v;openCls(v);$('step2').scrollIntoView({behavior:'smooth'})}
+$('go').addEventListener('click',go);
+$('other').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+$('pickT').addEventListener('click',e=>{const b=e.target.closest('.pick');if(!b)return;const k=b.dataset.k;sel.has(k)?sel.delete(k):sel.add(k);renderPick()});
+$('clr').addEventListener('click',()=>{sel.clear();renderPick()});
+$('send').addEventListener('click',()=>{
+  if(!cur)return toast('請先選擇班級');
+  if(!sel.size)return toast('請至少點選一個時段');
+  const order=[];SLOTS.forEach(s=>DAYS.forEach(d=>{const k=`週${d} ${s[0]}`;if(sel.has(k))order.push(k)}));
+  $('send').disabled=true;
+  call('submit',{cls:cur,name:$('tname').value.trim(),note:$('tnote').value.trim(),slots:order})
+   .then(d=>{setData(d);toast(`已送出 ${cur} 班的時段，謝謝老師！`)})
+   .catch(err=>toast('送出失敗：'+(err&&err.message||err)))
+   .finally(()=>$('send').disabled=false);
+});
+
+/* ② 彙整 */
+function renderSum(){
+  const gs=['全部',...new Set(allCls().map(gradeOf))];
+  $('gf').innerHTML=gs.map(g=>`<button class="${g===grade?'':'ghost'}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+  const rows=D.rows.filter(r=>grade==='全部'||gradeOf(r.cls)===grade);
+  const map={};rows.forEach(r=>r.slots.forEach(k=>(map[k]=map[k]||[]).push(r.cls)));
+  const max=Math.max(1,...Object.values(map).map(a=>a.length));
+  $('sumT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const a=map[`週${d} ${s[0]}`]||[],p=Math.round(a.length/max*85);
+    return `<td><div class="heat" style="background:color-mix(in srgb,var(--main) ${p}%,var(--card));${p>55?'color:#fff':''}">${a.length?`<b>${a.length} 班</b>${a.map(esc).join('、')}`:''}</div></td>`}).join('')+'</tr>').join('');
+  const top=Object.entries(map).sort((a,b)=>b[1].length-a[1].length).slice(0,5);
+  $('best').innerHTML=top.length?top.map(([k,a],i)=>`<div style="margin:6px 0"><b>${i+1}. ${esc(k.replace('週','星期'))}</b>（${a.length} 班）<span class="muted">${a.map(esc).join('、')}</span></div>`).join(''):'<p class="muted">還沒有老師填寫。</p>';
+  const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
+  const done=cl.filter(rec),todo=cl.filter(c=>!rec(c));
+  $('status').innerHTML=`<p>已填 ${done.length} 班：${done.map(c=>`<span class="chip ok" title="${esc(rec(c).time)}">${esc(c)}</span>`).join('')||'—'}</p><p>未填 ${todo.length} 班：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`+
+    D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)} 備註：${esc(r.note)}</p>`).join('');
+}
+$('gf').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b){grade=b.dataset.g;renderSum()}});
+$('reload').addEventListener('click',()=>call('getData').then(setData));
+
+/* ③ 家長通知單 */
+const WK='日一二三四五六';
+function renderNoteCls(){$('clsList').innerHTML=D.rows.map(r=>`<option value="${esc(r.cls)}">`).join('');fillSlot();paper()}
+function dayOf(){const v=$('oDate').value;if(!v)return null;const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d)}
+function fillSlot(){
+  const dt=dayOf(),w=dt?WK[dt.getDay()]:null,r=rec(norm($('nCls').value)),ok=new Set(r?r.slots:[]);
+  const old=$('oSlot').value;
+  $('oSlot').innerHTML=SLOTS.map(s=>{const star=w&&ok.has(`週${w} ${s[0]}`);return `<option value="${s[0]}" ${s[0]===old?'selected':''}>${star?'★ ':''}${s[0]}（${s[1]}）</option>`}).join('');
+  $('hint').textContent=r?`★ 是 ${r.cls} 班導師勾選「可以」的時段（請先選日期）。這班可以：${r.slots.join('、')}`:'這班導師還沒填寫時段，仍可自行輸入。';
+  syncTime();
+}
+function syncTime(){const s=SLOTS.find(x=>x[0]===$('oSlot').value);$('oTime').value=s?s[1]:''}
+$('nCls').addEventListener('input',()=>{fillSlot();paper()});
+$('oDate').addEventListener('change',fillSlot);
+$('oSlot').addEventListener('change',syncTime);
+$('add').addEventListener('click',()=>{
+  const dt=dayOf();if(!dt)return toast('請先選日期');
+  const w=WK[dt.getDay()];if(w==='日'||w==='六')toast('提醒：這天是週末');
+  opts.push(`${dt.getMonth()+1}月${dt.getDate()}日（${w}）${$('oSlot').value} ${$('oTime').value.trim()}`);
+  renderOpts();
+});
+function renderOpts(){$('opts').innerHTML=opts.map((o,i)=>`<div class="opt"><span>時段 ${i+1}：${esc(o)}</span><button class="alt" data-del="${i}">刪除</button></div>`).join('');paper()}
+$('opts').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){opts.splice(+b.dataset.del,1);renderOpts()}});
+['nStu','nTerm','nSchool','nPlace','nTeacher','nTel','nMore'].forEach(id=>$(id).addEventListener('input',paper));
+function paper(){
+  const v=id=>esc($(id).value.trim()),stu=v('nStu')||'<span class="ln"></span>',cls=esc($('nCls').value);
+  const list=opts.length?opts:['<span class="ln" style="min-width:300px"></span>'];
+  $('paper').innerHTML=`<h1>${v('nSchool')} 個別化教育計畫（IEP）會議通知單</h1><h4>${v('nTerm')}</h4>
+  <p>親愛的家長您好：</p>
+  <p>　　為了和您一起討論貴子弟 ${cls} 班 ${stu} 本學期的學習目標、評量方式與相關支持服務，學校預定召開「個別化教育計畫（IEP）會議」，誠摯邀請您撥冗出席。以下是學校可以安排的時段，請在回條上勾選您方便的時間，並將回條交給導師。確定時間後會再通知您。</p>
+  <p>會議地點：${v('nPlace')}</p>
+  ${$('nMore').value.trim()?`<p>${v('nMore')}</p>`:''}
+  <p>如有任何問題，歡迎聯絡：${v('nTeacher')||'<span class="ln"></span>'}　${v('nTel')}</p>
+  <p style="text-align:right">${v('nSchool')} 敬啟</p>
+  <div class="cut"><span>✂ 請沿虛線剪下，交回回條</span></div>
+  <h4 style="font-weight:700;margin-top:16px">IEP 會議回條</h4>
+  <p>學生姓名：${stu}　　班級：${cls}</p>
+  <p>□ 我可以出席，方便的時間是（可複選）：</p>
+  <ul>${list.map(o=>`<li>　　□ ${o}</li>`).join('')}<li>　　□ 以上時間都不方便，建議時間：<span class="ln" style="min-width:260px"></span></li></ul>
+  <p>參加方式：□ 親自到校　□ 電話／視訊參與</p>
+  <p>□ 無法出席，請學校先擬定內容，會後再與我說明</p>
+  <p>想和老師討論的事情：<span class="ln" style="min-width:380px"></span></p>
+  <p>家長簽名：<span class="ln" style="min-width:180px"></span>　聯絡電話：<span class="ln" style="min-width:180px"></span></p>`;
+}
+$('print').addEventListener('click',()=>{try{window.print()}catch(e){toast('此預覽無法列印，正式網站可以')}});
+
+/* 分頁 */
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['fill','sum','note'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);
+  if(b.dataset.v!=='fill')call('getData').then(setData);
+});
+
+if(!GAS&&!API)$('demo').style.display='block';
+call('getData').then(setData).catch(err=>toast('讀取失敗：'+(err&&err.message||err)));
+}
+</script>
+</body></html>
