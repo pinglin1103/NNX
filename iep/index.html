@@ -64,6 +64,12 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
 .heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
+.pick.hint{background:color-mix(in srgb,var(--accent) 16%,var(--card));color:#8E4A57;border-style:solid}
+.pick.both{background:#8E4A57;border-color:#8E4A57}
+.pick small{font-size:13px}
+.matchbox{margin-top:16px;padding:14px 16px;border-radius:14px;background:color-mix(in srgb,var(--accent) 14%,var(--card));border:1.5px solid var(--accent);font-size:17px}
+.matchbox b{color:#8E4A57}
+#roleBox button{font-size:19px}
 .chip.ok{background:var(--main);color:#fff;border-color:var(--main)}
 .chip .del{min-height:28px;padding:0 8px;margin-left:6px;border-radius:99px;background:#8E4A57;font-size:13px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:12px 22px;border-radius:14px;display:none;z-index:9}
@@ -71,20 +77,22 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 
 <main>
 <section id="v-fill">
-  <div class="card"><h2>步驟一：請輸入您的班級</h2>
+  <div class="card"><h2>步驟一：您是哪一位？哪一班？</h2>
+    <div class="row" id="roleBox" style="margin-bottom:12px"><button class="ghost" data-role="導師">我是導師</button><button class="ghost" data-role="家長">我是家長</button></div>
     <div class="row"><div style="flex:0 1 220px"><label for="other">班級（例如 402）</label><input id="other" inputmode="numeric" maxlength="10" placeholder="402" style="font-size:22px"></div>
     <button id="go" style="align-self:flex-end">開始填寫</button></div>
-    <p class="muted" style="margin:8px 0 0">同一個班級再填一次，會帶出上次的勾選，可以直接修改。</p>
+    <p class="muted" style="margin:8px 0 0">導師和家長各自勾選可以的時段；兩邊都勾到的時段，就會自動成為確定時間。再填一次會帶出上次的勾選，可以直接修改。</p>
   </div>
   <div class="card" id="step2" hidden>
     <h2>步驟二：<span id="who"></span> 可以開會的時段</h2>
     <p class="muted" id="had">點一下格子變成綠色就是「可以」，再點一下取消。</p>
     <div class="scroll"><table class="tt" id="pickT"></table></div>
     <div class="row" style="margin-top:12px">
-      <div style="flex:1 1 180px"><label for="tname">填寫老師（選填）</label><input id="tname" maxlength="30"></div>
-      <div style="flex:2 1 260px"><label for="tnote">備註（選填）</label><input id="tnote" maxlength="200" placeholder="例如：週三下午需先告知"></div>
+      <div style="flex:1 1 180px"><label for="tname">填寫人（選填）</label><input id="tname" maxlength="30"></div>
+      <div style="flex:2 1 260px"><label for="tnote">備註（選填）</label><input id="tnote" maxlength="200" placeholder="例如：希望視訊參加"></div>
     </div>
     <div class="row" style="margin-top:14px"><button id="send">送出（已選 <span id="cnt">0</span> 個時段）</button><button class="ghost" id="clr">全部清除</button></div>
+    <div id="match" class="matchbox" hidden></div>
   </div>
 </section>
 
@@ -153,7 +161,8 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
       <div class="row" style="margin-top:12px"><button id="kSave">✓ 標記為確定時間</button></div>
     </div>
   </div>
-  <div class="card"><h2>已確定的 IEP 會議</h2><p class="muted" style="margin-top:0">依日期排序，已經過去的會議會變淡。</p><div id="okList"></div></div>
+  <div class="card"><h2>導師和家長都勾選的時間（自動確定）</h2><p class="muted" style="margin-top:0">兩邊都填好後，雙方都可以的第一個時段就是確定時間。</p><div id="autoList"></div></div>
+  <div class="card"><h2>已排定日期的 IEP 會議</h2><p class="muted" style="margin-top:0">依日期排序，已經過去的會議會變淡。</p><div id="okList"></div></div>
 </section>
 </main>
 <div id="toast" role="status"></div>
@@ -184,14 +193,18 @@ function call(fn,arg){
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,data:arg})}).then(r=>r.json()).then(chk);
   }
   const d=demoLoad();
-  if(fn==='remove'){d.rows=d.rows.filter(x=>x.cls!==arg.cls);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
+  if(fn==='remove'){d.rows=d.rows.filter(x=>!(x.cls===arg.cls&&(x.role||'導師')===arg.role));try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='login')return Promise.resolve({ok:true});
   if(fn==='confirm'||fn==='unconfirm'){d.confirmed=(d.confirmed||[]).filter(k=>!(k.cls===arg.cls&&k.date===arg.date&&k.time===arg.time));if(fn==='confirm')d.confirmed.push({cls:arg.cls,date:arg.date,time:arg.time,note:arg.note,updated:now()});try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
-  if(fn==='submit'){const r={time:now(),cls:arg.cls,name:arg.name,slots:arg.slots,note:arg.note};const i=d.rows.findIndex(x=>x.cls===arg.cls);i>=0?d.rows[i]=r:d.rows.push(r);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
+  if(fn==='submit'){const r={time:now(),cls:arg.cls,role:arg.role,name:arg.name,slots:arg.slots,note:arg.note};const i=d.rows.findIndex(x=>x.cls===arg.cls&&(x.role||'導師')===arg.role);i>=0?d.rows[i]=r:d.rows.push(r);try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   return Promise.resolve(d);
 }
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
-const rec=c=>D.rows.find(r=>r.cls===c);
+const rec=(c,ro='導師')=>D.rows.find(r=>r.cls===c&&(r.role||'導師')===ro);
+const sidx=k=>{const d=DAYS.indexOf(k[1]),s=SLOTS.findIndex(x=>x[0]===k.slice(3));return d*20+s};
+function common(c){const a=rec(c,'導師'),b=rec(c,'家長');if(!a||!b)return null;const s=new Set(b.slots);return a.slots.filter(k=>s.has(k)).sort((x,y)=>sidx(x)-sidx(y))}
+const otherRole=r=>r==='導師'?'家長':'導師';
+let role='';
 const allCls=()=>[...new Set([...D.classes,...D.rows.map(r=>r.cls)])].sort();
 const gradeOf=c=>/^\d/.test(c)?c[0]+'年級':'其他';
 const head=()=>'<tr><th></th>'+DAYS.map(d=>`<th>星期${d}</th>`).join('')+'</tr>';
@@ -203,17 +216,25 @@ function setData(d){D=d||D;if(d&&d.title){$('ttl').textContent=d.title}renderCls
 const norm=s=>String(s||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[\s班年]/g,'').slice(0,10);
 function renderCls(){}
 function openCls(c,keep){
-  cur=c;const r=rec(c);
+  cur=c;const r=rec(c,role),o=rec(c,otherRole(role));
   if(!keep){sel=new Set(r?r.slots:[]);$('tname').value=r?r.name:'';$('tnote').value=r?r.note:''}
-  $('who').textContent=c+' 班';$('step2').hidden=false;
-  $('had').textContent=r?`這班已在 ${r.time} 填過，可以直接修改後再送出。`:'點一下格子變成綠色就是「可以」，再點一下取消。';
-  renderCls();renderPick();
+  $('who').textContent=`${c} 班（${role}）`;$('step2').hidden=false;
+  $('had').textContent=(r?`您已在 ${r.time} 填過，可以直接修改後再送出。`:'點一下格子變成綠色就是「可以」，再點一下取消。')+(o?`粉色格子是${otherRole(role)}已勾選可以的時段，選這些格子最快能確定時間。`:'');
+  renderCls();renderPick();showMatch();
 }
 function renderPick(){
-  $('pickT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const k=`週${d} ${s[0]}`,on=sel.has(k);return `<td><button class="pick" data-k="${k}" aria-pressed="${on}" aria-label="星期${d}${s[0]}">${on?'✓ 可以':''}</button></td>`}).join('')+'</tr>').join('');
+  const o=rec(cur,otherRole(role)),os=new Set(o?o.slots:[]),orl=otherRole(role);
+  $('pickT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const k=`週${d} ${s[0]}`,on=sel.has(k),oh=os.has(k);
+    return `<td><button class="pick${on&&oh?' both':!on&&oh?' hint':''}" data-k="${k}" aria-pressed="${on}" aria-label="星期${d}${s[0]}">${on&&oh?'✓ 雙方都可以':on?'✓ 可以':oh?`<small>${orl}可以</small>`:''}</button></td>`}).join('')+'</tr>').join('');
   $('cnt').textContent=sel.size;
 }
-function go(){const v=norm($('other').value);if(!v)return toast('請先輸入班級');$('other').value=v;openCls(v);$('step2').scrollIntoView({behavior:'smooth'})}
+function showMatch(){const m=$('match'),r=rec(cur,role),cm=common(cur);if(!r){m.hidden=true;return}m.hidden=false;
+  m.innerHTML=cm===null?`已收到！等${esc(otherRole(role))}也填好之後，系統會自動配對出雙方都可以的時間。`:
+   cm.length?`🎉 導師和家長都可以的時間：<b>${esc(cm[0].replace('週','星期'))}</b>，這就是確定時間。`+(cm.length>1?`<br><span class="muted">其他雙方也都可以：${cm.slice(1).map(k=>esc(k.replace('週','星期'))).join('、')}</span>`:'')+'<br><span class="muted">資源班林恩緹老師會再和您確認是哪一天。</span>':
+   `目前導師和家長勾選的時段沒有重疊，請再看看粉色格子，或直接聯絡資源班林恩緹老師。`}
+$('roleBox').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;role=b.dataset.role;
+  document.querySelectorAll('#roleBox button').forEach(x=>x.className=x===b?'':'ghost');if(cur)openCls(cur)});
+function go(){const v=norm($('other').value);if(!role)return toast('請先選擇「我是導師」或「我是家長」');if(!v)return toast('請先輸入班級');$('other').value=v;openCls(v);$('step2').scrollIntoView({behavior:'smooth'})}
 $('go').addEventListener('click',go);
 $('other').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 $('pickT').addEventListener('click',e=>{const b=e.target.closest('.pick');if(!b)return;const k=b.dataset.k;sel.has(k)?sel.delete(k):sel.add(k);renderPick()});
@@ -223,8 +244,8 @@ $('send').addEventListener('click',()=>{
   if(!sel.size)return toast('請至少點選一個時段');
   const order=[];SLOTS.forEach(s=>DAYS.forEach(d=>{const k=`週${d} ${s[0]}`;if(sel.has(k))order.push(k)}));
   $('send').disabled=true;
-  call('submit',{cls:cur,name:$('tname').value.trim(),note:$('tnote').value.trim(),slots:order})
-   .then(d=>{setData(d);toast(`已送出 ${cur} 班的時段，謝謝老師！`)})
+  call('submit',{cls:cur,role,name:$('tname').value.trim(),note:$('tnote').value.trim(),slots:order})
+   .then(d=>{setData(d);showMatch();toast('已送出，謝謝您！');$('match').scrollIntoView({behavior:'smooth',block:'center'})})
    .catch(err=>toast('送出失敗：'+(err&&err.message||err)))
    .finally(()=>$('send').disabled=false);
 });
@@ -233,7 +254,7 @@ $('send').addEventListener('click',()=>{
 function renderSum(){
   const gs=['全部',...new Set(allCls().map(gradeOf))];
   $('gf').innerHTML=gs.map(g=>`<button class="${g===grade?'':'ghost'}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
-  const rows=D.rows.filter(r=>grade==='全部'||gradeOf(r.cls)===grade);
+  const rows=D.rows.filter(r=>(r.role||'導師')==='導師'&&(grade==='全部'||gradeOf(r.cls)===grade));
   const map={};rows.forEach(r=>r.slots.forEach(k=>(map[k]=map[k]||[]).push(r.cls)));
   const max=Math.max(1,...Object.values(map).map(a=>a.length));
   $('sumT').innerHTML=head()+SLOTS.map(s=>'<tr>'+sth(s)+DAYS.map(d=>{const a=map[`週${d} ${s[0]}`]||[],p=Math.round(a.length/max*85);
@@ -241,18 +262,19 @@ function renderSum(){
   const top=Object.entries(map).sort((a,b)=>b[1].length-a[1].length).slice(0,5);
   $('best').innerHTML=top.length?top.map(([k,a],i)=>`<div style="margin:6px 0"><b>${i+1}. ${esc(k.replace('週','星期'))}</b>　<span class="muted">${a.map(esc).join('、')}</span></div>`).join(''):'<p class="muted">還沒有老師填寫。</p>';
   const cl=allCls().filter(c=>grade==='全部'||gradeOf(c)===grade);
-  const done=cl.filter(rec),todo=cl.filter(c=>!rec(c));
-  $('status').innerHTML=`<p>已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c).time)}">${esc(c)}${pin?`<button class="del" data-rm="${esc(c)}" aria-label="刪除 ${esc(c)}">✕</button>`:''}</span>`).join('')||'—'}</p><p>未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`+
-    D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)} 備註：${esc(r.note)}</p>`).join('');
+  const chips=(ro)=>{const done=cl.filter(c=>rec(c,ro)),todo=cl.filter(c=>!rec(c,ro));
+    return `<p><b>${ro}</b>　已填：${done.map(c=>`<span class="chip ok" title="${esc(rec(c,ro).time)}">${esc(c)}${pin?`<button class="del" data-rm="${esc(c)}" data-role="${ro}" aria-label="刪除 ${esc(c)} ${ro}">✕</button>`:''}</span>`).join('')||'—'}</p><p class="muted">${ro}未填：${todo.map(c=>`<span class="chip">${esc(c)}</span>`).join('')||'全部都填好了'}</p>`};
+  $('status').innerHTML=chips('導師')+chips('家長')+
+    D.rows.filter(r=>r.note&&cl.includes(r.cls)).map(r=>`<p class="muted">${esc(r.cls)}（${esc(r.role||'導師')}）備註：${esc(r.note)}</p>`).join('');
 }
 function admUI(){$('admBtn').textContent=pin?'登出管理者':'管理者';$('admTip').hidden=!pin;if(pin)$('admBox').hidden=true}
 function setPin(p){pin=p;try{p?sessionStorage.setItem('iep-pin',p):sessionStorage.removeItem('iep-pin')}catch(e){}admUI();renderSum();renderOk()}
 $('admBtn').addEventListener('click',()=>{if(pin){setPin('');toast('已登出管理者')}else{$('admBox').hidden=!$('admBox').hidden;$('admPin').focus()}});
 function login(id){const p=$(id).value.trim();if(!p)return;call('login',{pin:p}).then(()=>{$(id).value='';setPin(p);toast('已登入管理者')}).catch(e=>toast(e&&e.message||'登入失敗'))}
 [['admGo','admPin'],['admGo2','admPin2']].forEach(([g,i])=>{$(g).addEventListener('click',()=>login(i));$(i).addEventListener('keydown',e=>{if(e.key==='Enter')login(i)})});
-$('status').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const c=b.dataset.rm;
-  if(!window.confirm(`確定要刪除「${c}」班的資料嗎？刪除後無法復原。`))return;
-  call('remove',{cls:c,pin}).then(d=>{setData(d);toast(`已刪除 ${c} 班的資料`)}).catch(e=>{toast(e&&e.message||'刪除失敗');if(/密碼/.test(e&&e.message))setPin('')})});
+$('status').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const c=b.dataset.rm,ro=b.dataset.role;
+  if(!window.confirm(`確定要刪除「${c}」班${ro}的資料嗎？刪除後無法復原。`))return;
+  call('remove',{cls:c,role:ro,pin}).then(d=>{setData(d);toast(`已刪除 ${c} 班${ro}的資料`)}).catch(e=>{toast(e&&e.message||'刪除失敗');if(/密碼/.test(e&&e.message))setPin('')})});
 admUI();
 $('gf').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b){grade=b.dataset.g;renderSum()}});
 $('reload').addEventListener('click',()=>call('getData').then(setData));
@@ -288,6 +310,7 @@ function msgText(){
     `想邀請您參加${who}本學期的 IEP 會議，一起討論孩子的學習目標，地點在${v('nPlace')||'學校'}。`+(v('nMore')?v('nMore')+'。':''),
     '','以下時段哪個比較方便呢？直接回覆數字就可以：'];
   (opts.length?opts:['（請在上方加入時段）']).forEach((o,i)=>L.push(`${i+1}. ${o}`));
+  L.push('','也可以直接點這裡，選「我是家長」勾選方便的時段：',location.origin+location.pathname);
   L.push('','都不方便的話，也歡迎告訴我您方便的時間，謝謝您！');
   return L.join('\n');
 }
@@ -303,7 +326,15 @@ function kFill(){const v=$('kDate').value,r=rec(norm($('kCls').value)),ok=new Se
 function kTime(){const s=SLOTS.find(x=>x[0]===$('kSlot').value);$('kTime').value=s?s[1]:''}
 $('kCls').addEventListener('input',kFill);$('kDate').addEventListener('change',kFill);$('kSlot').addEventListener('change',kTime);
 let okL=[];
-function renderOk(){
+function renderAuto(){
+  const cl=allCls().filter(c=>rec(c,'導師')||rec(c,'家長'));
+  const rowsH=cl.map(c=>{const cm=common(c),t=rec(c,'導師'),p=rec(c,'家長');
+    const st=cm===null?`<span class="muted">${t?'等家長填寫':'等導師填寫'}</span>`:cm.length?`<b style="color:#8E4A57">${esc(cm[0].replace('週','星期'))}</b>`+(cm.length>1?`<br><span class="muted">也可以：${cm.slice(1).map(k=>esc(k.replace('週','星期'))).join('、')}</span>`:''):'<span style="color:#8E4A57">沒有重疊，需聯絡</span>';
+    return {c,cm,h:`<tr><td>${esc(c)}</td><td>${st}</td></tr>`}});
+  rowsH.sort((a,b)=>(b.cm&&b.cm.length?1:0)-(a.cm&&a.cm.length?1:0));
+  $('autoList').innerHTML=rowsH.length?'<div class="scroll"><table class="okl"><tr><th>班級</th><th>確定時間</th></tr>'+rowsH.map(x=>x.h).join('')+'</table></div>':'<p class="muted">還沒有資料。</p>';
+}
+function renderOk(){renderAuto();
   okL=(D.confirmed||[]).slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const t=today();
   $('okList').innerHTML=okL.length?'<div class="scroll"><table class="okl"><tr><th>日期</th><th>時間</th><th>班級</th><th>備註</th>'+(pin?'<th></th>':'')+'</tr>'+
     okL.map((c,i)=>`<tr class="${c.date<t?'past':''}"><td class="d">${esc(fmtD(c.date))}</td><td class="t">${esc(c.time)}</td><td>${esc(c.cls)}</td><td>${esc(c.note)}</td>${pin?`<td><button class="alt" data-un="${i}">取消</button></td>`:''}</tr>`).join('')+'</table></div>':'<p class="muted">還沒有確定的會議。</p>';
