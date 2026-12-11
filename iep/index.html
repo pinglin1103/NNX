@@ -433,7 +433,7 @@ function nfText(c,who){const stu=stuOf(c),place=$('nfPlace').value.trim()||'資�
   return who==='家長'?['【IEP會議時間通知】',`${stu||'孩子'}本學期的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','當天再請您準時出席，若臨時有事請提前告訴我，謝謝您！'].join('\n')
    :['【IEP會議時間通知】',`${c.cls} ${stu} 的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','再麻煩老師撥空出席，謝謝您！'].join('\n')}
 let nfG='';const CN='〇一二三四五六';
-function renderNf(){const td=today(),A=okL.filter(c=>c.date>=td),gs=[...new Set(A.map(c=>c.cls[0]))].sort();
+function renderNf(){const td=today(),A=okL.filter(c=>c.date>=td),gs=[...new Set(A.map(c=>c.cls[0]).concat((D.classes||[]).map(c=>c[0])))].filter(g=>/[1-6]/.test(g)).sort();
   if(!gs.includes(nfG))nfG=gs[0]||'';
   $('nfTabs').innerHTML=gs.map(g=>{const n=A.filter(c=>c.cls[0]===g),left=n.filter(c=>!(c.sentT&&c.sentP)).length;
     return `<button class="${g===nfG?'':'ghost'}" data-g="${g}">${CN[+g]||g}年級<small style="font-weight:400;margin-left:6px">${left?`未傳 ${left}`:'✓ 全部已傳'}</small></button>`}).join('');
