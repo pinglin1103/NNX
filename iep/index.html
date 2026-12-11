@@ -65,6 +65,8 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
 .nf{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}.nf h3{margin:0 0 8px;color:#8E4A57}
 .nfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.nfg pre{white-space:pre-wrap;font-family:inherit;background:var(--bg);border-radius:10px;padding:10px 12px;margin:4px 0 8px;font-size:15px;line-height:1.7}
+.sentck{display:inline-flex;align-items:center;gap:6px;font-size:16px;color:var(--ink);margin-left:auto;cursor:pointer}.sentck input{width:24px;min-height:24px;margin:0}
+.sentbox pre{opacity:.5}.sentok{display:inline-block;margin-left:8px;padding:1px 10px;border-radius:99px;background:var(--main);color:#fff;font-size:13px}
 .nfg .row button,.nfg .row a{min-height:38px;padding:6px 14px;font-size:15px}
 .cal td{vertical-align:top}.mt{position:relative;background:color-mix(in srgb,var(--accent) 16%,var(--card));border:1.5px solid var(--accent);border-radius:10px;padding:6px 8px;margin-bottom:4px;font-size:15px;line-height:1.35}.mt b{color:#8E4A57}.mt small{display:block;color:var(--mute);font-size:13px}.mt0{min-height:52px;border:1px dashed var(--line);border-radius:10px;opacity:.5}
 .mt .x{position:absolute;top:4px;right:4px;min-height:24px;padding:0 7px;font-size:12px;border-radius:99px;background:var(--sub)}
@@ -231,6 +233,7 @@ function call(fn,arg){
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,data:arg})}).then(r=>r.json()).then(chk);
   }
   const d=demoLoad();
+  if(fn==='markSent'){const k=(d.confirmed||[]).find(x=>x.cls===arg.cls&&x.date===arg.date&&x.time===arg.time);if(k)k[arg.who==='家長'?'sentP':'sentT']=arg.val?'✓ '+now().slice(5):'';try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='setRange'){d.range={start:arg.start,end:arg.end};try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='getSum')return Promise.resolve({classes:d.classes,rows:d.rows.filter(r=>(r.role||'導師')==='導師')});
   if(fn==='getCls')return Promise.resolve({title:d.title,rows:d.rows.filter(r=>r.cls===arg)});
@@ -425,12 +428,14 @@ $('sTitle').addEventListener('input',renderSumTxt);
 $('sCopy').addEventListener('click',()=>{const t=sumText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製總表')).catch(()=>{const r=document.createRange();r.selectNodeContents($('sumTxt'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
 function nfWhen(c){const d=ymd(c.date);return `${d.getMonth()+1}/${d.getDate()}（${WK[d.getDay()]}）${String(c.time).replace(/^0/,'')}`}
 function nfText(c,who){const stu=stuOf(c),place=$('nfPlace').value.trim()||'資源三班教室';
-  return who==='家長'?['【IEP會議時間通知】',`${stu||''}家長您好，我是資源三班老師。`,`${stu||'孩子'}本學期的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','當天再請您準時出席，若臨時有事請提前告訴我，謝謝您！'].join('\n')
-   :['【IEP會議時間通知】',`${c.cls}導師您好，我是資源三班老師。`,`${c.cls} ${stu} 的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','再麻煩老師撥空出席，謝謝您！'].join('\n')}
+  return who==='家長'?['【IEP會議時間通知】',`${stu||'孩子'}本學期的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','當天再請您準時出席，若臨時有事請提前告訴我，謝謝您！'].join('\n')
+   :['【IEP會議時間通知】',`${c.cls} ${stu} 的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','再麻煩老師撥空出席，謝謝您！'].join('\n')}
 function renderNf(){const td=today(),L=okL.filter(c=>c.date>=td);
   $('nfList').innerHTML=L.length?L.map(c=>{const i=okL.indexOf(c);return `<div class="nf"><h3>${esc(c.cls)} ${esc(stuOf(c))}　${esc(nfWhen(c))}</h3><div class="nfg">`+
-    ['導師','家長'].map(w=>`<div><b>給${w}</b><pre>${esc(nfText(c,w))}</pre><div class="row"><button data-nfc="${i}|${w}">複製</button><a class="line" href="https://line.me/R/share?text=${encodeURIComponent(nfText(c,w))}" target="_blank" rel="noopener">用 LINE 傳送</a></div></div>`).join('')+'</div></div>'}).join(''):'<p class="muted">目前沒有即將舉行的會議。</p>'}
+    ['導師','家長'].map(w=>{const v=w==='導師'?c.sentT:c.sentP;return `<div class="${v?'sentbox':''}"><b>給${w}</b>${v?`<span class="sentok">✓ 已傳送 ${esc(v.replace(/^✓ /,''))}</span>`:''}<pre>${esc(nfText(c,w))}</pre><div class="row"><button data-nfc="${i}|${w}">複製</button><a class="line" href="https://line.me/R/share?text=${encodeURIComponent(nfText(c,w))}" target="_blank" rel="noopener">用 LINE 傳送</a><label class="sentck"><input type="checkbox" data-sent="${i}|${w}" ${v?'checked':''}> 已傳送</label></div></div>`}).join('')+'</div></div>'}).join(''):'<p class="muted">目前沒有即將舉行的會議。</p>'}
 $('nfPlace').addEventListener('input',renderNf);
+$('nfList').addEventListener('change',e=>{const b=e.target.closest('[data-sent]');if(!b)return;const [i,w]=b.dataset.sent.split('|'),c=okL[+i];b.disabled=true;
+  call('markSent',{cls:c.cls,date:c.date,time:c.time,who:w,val:b.checked,pin}).then(d=>{setData(d);toast(b.checked?`已標記：${c.cls} ${w}已傳送`:'已取消標記')}).catch(err=>{b.checked=!b.checked;b.disabled=false;toast(err&&err.message||'儲存失敗')})});
 $('nfList').addEventListener('click',e=>{const b=e.target.closest('[data-nfc]');if(!b)return;const [i,w]=b.dataset.nfc.split('|');const t=nfText(okL[+i],w);
   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(`已複製給${w}的通知`)).catch(()=>{const r=document.createRange();r.selectNodeContents(b.closest('div').querySelector('pre'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
 function renderOk(){renderAuto();renderSumTxt();if(D.range&&document.activeElement!==$('rStart')&&document.activeElement!==$('rEnd')){$('rStart').value=D.range.start||'';$('rEnd').value=D.range.end||''}
