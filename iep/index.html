@@ -63,6 +63,9 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
 .heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
+.nf{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}.nf h3{margin:0 0 8px;color:#8E4A57}
+.nfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.nfg pre{white-space:pre-wrap;font-family:inherit;background:var(--bg);border-radius:10px;padding:10px 12px;margin:4px 0 8px;font-size:15px;line-height:1.7}
+.nfg .row button,.nfg .row a{min-height:38px;padding:6px 14px;font-size:15px}
 .cal td{vertical-align:top}.mt{position:relative;background:color-mix(in srgb,var(--accent) 16%,var(--card));border:1.5px solid var(--accent);border-radius:10px;padding:6px 8px;margin-bottom:4px;font-size:15px;line-height:1.35}.mt b{color:#8E4A57}.mt small{display:block;color:var(--mute);font-size:13px}.mt0{min-height:52px;border:1px dashed var(--line);border-radius:10px;opacity:.5}
 .mt .x{position:absolute;top:4px;right:4px;min-height:24px;padding:0 7px;font-size:12px;border-radius:99px;background:var(--sub)}
 .pick.busy,.heat.busy{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;line-height:1.3;color:var(--mute);background:repeating-linear-gradient(135deg,var(--bg) 0 6px,color-mix(in srgb,var(--line) 60%,transparent) 6px 12px);border:1px solid var(--line);min-height:52px;border-radius:10px}
@@ -184,6 +187,11 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
     </div>
   </div>
   <div class="card"><h2>自動確定的時間</h2><p class="muted" style="margin-top:0">家長從導師可以的日期中勾選後，最早的那一天就是確定時間，同時會寄信通知你。</p><div id="autoList"></div></div>
+  <div class="card"><h2>個別通知（導師、家長）</h2>
+    <p class="muted" style="margin-top:0">每一場確定的會議各有一則導師版、一則家長版，複製或直接用 LINE 傳給對方。</p>
+    <div class="row"><div style="flex:1 1 220px"><label for="nfPlace">會議地點</label><input id="nfPlace" value="資源班教室"></div></div>
+    <div id="nfList" style="margin-top:12px"></div>
+  </div>
   <div class="card" hidden><h2>IEP 時間總表</h2>
     <div class="row"><div style="flex:1 1 260px"><label for="sTitle">標題</label><input id="sTitle" value="115學年度 期末IEP時間"></div></div>
     <pre id="sumTxt" class="msg" style="margin-top:12px;max-width:none;font-family:inherit"></pre>
@@ -415,6 +423,16 @@ function sumText(){const L=(D.confirmed||[]).slice().sort((a,b)=>(a.date+a.time)
 function renderSumTxt(){$('sumTxt').textContent=sumText()}
 $('sTitle').addEventListener('input',renderSumTxt);
 $('sCopy').addEventListener('click',()=>{const t=sumText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製總表')).catch(()=>{const r=document.createRange();r.selectNodeContents($('sumTxt'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
+function nfWhen(c){const d=ymd(c.date);return `${d.getMonth()+1}/${d.getDate()}（${WK[d.getDay()]}）${String(c.time).replace(/^0/,'')}`}
+function nfText(c,who){const stu=stuOf(c),place=$('nfPlace').value.trim()||'資源班教室';
+  return who==='家長'?['【IEP會議時間通知】',`${stu||''}家長您好，我是資源班林恩緹老師。`,`${stu||'孩子'}本學期的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','當天再請您準時出席，若臨時有事請提前告訴我，謝謝您！'].join('\n')
+   :['【IEP會議時間通知】',`${c.cls}導師您好，我是資源班林恩緹老師。`,`${c.cls} ${stu} 的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','再麻煩老師撥空出席，謝謝您！'].join('\n')}
+function renderNf(){const td=today(),L=okL.filter(c=>c.date>=td);
+  $('nfList').innerHTML=L.length?L.map(c=>{const i=okL.indexOf(c);return `<div class="nf"><h3>${esc(c.cls)} ${esc(stuOf(c))}　${esc(nfWhen(c))}</h3><div class="nfg">`+
+    ['導師','家長'].map(w=>`<div><b>給${w}</b><pre>${esc(nfText(c,w))}</pre><div class="row"><button data-nfc="${i}|${w}">複製</button><a class="line" href="https://line.me/R/share?text=${encodeURIComponent(nfText(c,w))}" target="_blank" rel="noopener">用 LINE 傳送</a></div></div>`).join('')+'</div></div>'}).join(''):'<p class="muted">目前沒有即將舉行的會議。</p>'}
+$('nfPlace').addEventListener('input',renderNf);
+$('nfList').addEventListener('click',e=>{const b=e.target.closest('[data-nfc]');if(!b)return;const [i,w]=b.dataset.nfc.split('|');const t=nfText(okL[+i],w);
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(`已複製給${w}的通知`)).catch(()=>{const r=document.createRange();r.selectNodeContents(b.closest('div').querySelector('pre'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
 function renderOk(){renderAuto();renderSumTxt();if(D.range&&document.activeElement!==$('rStart')&&document.activeElement!==$('rEnd')){$('rStart').value=D.range.start||'';$('rEnd').value=D.range.end||''}
   okL=(D.confirmed||[]).slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const t=today();
   const slotOf=tm=>{const a=String(tm).split(/[–-]/)[0].replace(/^(\d):/,'0$1:');const x=SLOTS.find(q=>q[1].startsWith(a));return x?x[0]:'其他時間'};
@@ -429,6 +447,7 @@ function renderOk(){renderAuto();renderSumTxt();if(D.range&&document.activeEleme
           const L=okL.map((c,i)=>({c,i})).filter(o=>o.c.date===d&&slotOf(o.c.time)===n);
           return `<td>${L.length?L.map(o=>`<div class="mt"><b>${esc(o.c.cls)}</b> ${esc(stuOf(o.c))}<small>${esc(String(o.c.time).split(/[–-]/)[0].replace(/^0/,''))}</small>${pin?`<button class="x" data-un="${o.i}" aria-label="取消 ${esc(o.c.cls)}">✕</button>`:''}</div>`).join(''):'<div class="mt0"></div>'}</td>`}).join('')+'</tr>'}).join('')+'</table></div></div>'}).join('');
   }
+  renderNf();
   $('okLogin').hidden=!!pin;$('okEdit').hidden=!pin;
 }
 $('kSave').addEventListener('click',()=>{const cls=norm($('kCls').value),date=$('kDate').value,time=$('kTime').value.trim();
