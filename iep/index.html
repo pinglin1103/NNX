@@ -63,7 +63,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .heat{border-radius:10px;padding:6px 8px;min-height:58px;font-size:14px;line-height:1.35;border:1px solid var(--line)}
 .heat{font-size:16px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin:3px;font-size:15px}
-.nf{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}.nf h3{margin:0 0 8px;color:#8E4A57}
+.nf{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}.nf h3{margin:0 0 8px;color:#8E4A57}.nf summary{cursor:pointer;font-size:17px;padding:2px 0 8px;list-style-position:inside}.nf summary b{color:#8E4A57}.nf.done{background:var(--bg);padding:8px 14px}.nf.done summary{padding:0}.nf[open].done summary{padding-bottom:8px}
 .nfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.nfg pre{white-space:pre-wrap;font-family:inherit;background:var(--bg);border-radius:10px;padding:10px 12px;margin:4px 0 8px;font-size:15px;line-height:1.7}
 .sentck{display:inline-flex;align-items:center;gap:6px;font-size:16px;color:var(--ink);margin-left:auto;cursor:pointer}.sentck input{width:24px;min-height:24px;margin:0}
 .sentbox pre{opacity:.5}.sentok{display:inline-block;margin-left:8px;padding:1px 10px;border-radius:99px;background:var(--main);color:#fff;font-size:13px}
@@ -192,7 +192,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
   <div class="card"><h2>個別通知（導師、家長）</h2>
     <p class="muted" style="margin-top:0">每一場確定的會議各有一則導師版、一則家長版，複製或直接用 LINE 傳給對方。</p>
     <div class="row"><div style="flex:1 1 220px"><label for="nfPlace">會議地點</label><input id="nfPlace" value="資源三班教室"></div></div>
-    <div id="nfList" style="margin-top:12px"></div>
+    <div class="row" id="nfTabs" style="margin-top:12px"></div><div id="nfList" style="margin-top:12px"></div>
   </div>
   <div class="card" hidden><h2>IEP 時間總表</h2>
     <div class="row"><div style="flex:1 1 260px"><label for="sTitle">標題</label><input id="sTitle" value="115學年度 期末IEP時間"></div></div>
@@ -252,6 +252,7 @@ const wkOf=k=>isD(k)?`週${WK[ymd(k.slice(0,10)).getDay()]} ${k.slice(11)}`:k;
 const fmtK=k=>isD(k)?`${fmtD(k.slice(0,10))} ${k.slice(11)} ${slotT(k.slice(11))}`:k.replace('週','星期');
 const dsort=(a,b)=>a.slice(0,10).localeCompare(b.slice(0,10))||SLOTS.findIndex(x=>x[0]===a.slice(11))-SLOTS.findIndex(x=>x[0]===b.slice(11));
 const ds=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function takenSet(c){const out=new Set(D.taken||[]);(D.confirmed||[]).forEach(k=>{if(k.cls!==c&&/^\d{4}-/.test(k.date)){const a=String(k.time).split(/[–-]/)[0].replace(/^(\d):/,'0$1:'),x=SLOTS.find(q=>q[1].startsWith(a));if(x)out.add(k.date+' '+x[0])}});return out}
 function dateOpts(c){const t=rec(c,'導師');if(!t)return [];const R=D.range||{},td=today(),out=[];
   const st=ymd(R.start||td),en=ymd(R.end||ds(new Date(Date.now()+28*864e5)));
   for(const d=new Date(st);d<=en;d.setDate(d.getDate()+1)){const x=ds(d);if(x<=td||(R.skip||[]).includes(x))continue;const w=WK[d.getDay()];t.slots.forEach(k=>{if(k.startsWith('週'+w+' ')&&!BUSY.has(k))out.push(x+' '+k.slice(3))})}
@@ -269,7 +270,7 @@ const head=()=>'<tr><th></th>'+DAYS.map(d=>`<th>星期${d}</th>`).join('')+'</tr
 const sth=s=>`<th class="s">${s[0]}<small>${s[1]}</small></th>`;
 
 function load(){if(!pin&&(API||GAS))return Promise.resolve();return call('all',{pin}).then(setData).catch(e=>{toast(e&&e.message||'讀取失敗');if(/密碼/.test(e&&e.message))setPin('')})}
-function mergeCls(c,d){D.rows=D.rows.filter(r=>r.cls!==c).concat((d.rows||[]).filter(r=>r.cls===c));if(d.title)D.title=d.title;if(d.range)D.range=d.range;setData()}
+function mergeCls(c,d){D.rows=D.rows.filter(r=>r.cls!==c).concat((d.rows||[]).filter(r=>r.cls===c));if(d.title)D.title=d.title;if(d.range)D.range=d.range;if(d.taken)D.taken=d.taken;setData()}
 function setData(d){D=d||D;if(d&&d.title){$('ttl').textContent=d.title}renderCls();renderSum();renderNoteCls();renderOk();kFill();if(cur)openCls(cur,true)}
 
 /* ① 填寫 */
@@ -279,7 +280,7 @@ function openCls(c,keep){
   cur=c;const r=rec(c,role),o=rec(c,otherRole(role));
   if(!keep){sel=new Set((r?r.slots:[]).filter(k=>!BUSY.has(wkOf(k))));$('tname').value=r?r.name:'';$('tnote').value=r?r.note:''}
   $('step2').hidden=false;const par=role==='家長',t=rec(c,'導師');
-  if(par&&t&&!keep){const ok=new Set(dateOpts(c));sel=new Set([...sel].filter(k=>ok.has(k)))}
+  if(par&&t&&!keep){const ok=new Set(dateOpts(c)),tk=takenSet(c);sel=new Set([...sel].filter(k=>ok.has(k)&&!tk.has(k)))}
   $('stepT').textContent=par?`請勾選您可以的時間（${c} 班）`:`${c} 班導師：可以開會的時段`;
   $('tnameL').textContent=par?'孩子姓名':'填寫老師（選填）';$('tname').placeholder=par?'例如 郭小明':'';
   $('had').textContent=par?(t?`下面是 ${c} 班導師可以的時間（有「可選」的格子）。請點選您也可以的格子，變成綠色「✓ 可以」就選好了，可以選好幾個，我們會安排最早的那一個。`:`${c} 班導師還沒填寫可以的時間，請晚一點再回來，或直接聯絡資源班林恩緹老師。`)+(r?`您已在 ${r.time} 填過，可以修改後再送出。`:''):
@@ -290,13 +291,13 @@ function openCls(c,keep){
 function renderPick(){
   const par=role==='家長',t=rec(cur,'導師');$('plist').hidden=!par;$('gridWrap').hidden=par;
   if(par){const L=dateOpts(cur);if(!L.length){$('plist').innerHTML='<p class="muted">開會期間內沒有導師可以的日期，請直接聯絡資源班林恩緹老師。</p>';$('cnt').textContent=sel.size;return}
-    const has=new Set(L),used=SLOTS.filter(s=>L.some(k=>k.slice(11)===s[0]));
+    const has=new Set(L),tk=takenSet(cur),used=SLOTS.filter(s=>L.some(k=>k.slice(11)===s[0]));
     const mon=d=>{const x=ymd(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return ds(x)};
     const weeks=[...new Set(L.map(k=>mon(k.slice(0,10))))].sort();
     $('plist').innerHTML=weeks.map((w,wi)=>{const days=[0,1,2,3,4].map(i=>{const x=ymd(w);x.setDate(x.getDate()+i);return ds(x)});
       return `<div class="wk"><div class="wkT">第 ${wi+1} 週　${fmtD(days[0])} ～ ${fmtD(days[4])}</div><div class="scroll"><table class="tt"><tr><th></th>`+
         days.map(d=>`<th>星期${WK[ymd(d).getDay()]}<small>${ymd(d).getMonth()+1}/${ymd(d).getDate()}</small></th>`).join('')+'</tr>'+
-        used.map(s=>'<tr>'+sth(s)+days.map(d=>{const k=d+' '+s[0];if(!has.has(k))return '<td><div class="pick off"></div></td>';const on=sel.has(k);
+        used.map(s=>'<tr>'+sth(s)+days.map(d=>{const k=d+' '+s[0];if(!has.has(k))return '<td><div class="pick off"></div></td>';if(tk.has(k))return '<td><div class="pick busy">恩緹老師<br>有會中</div></td>';const on=sel.has(k);
           return `<td><button class="pick${on?'':' avail'}" data-k="${k}" aria-pressed="${on}" aria-label="${esc(fmtD(d)+s[0])}">${on?'✓ 可以':'可選'}</button></td>`}).join('')+'</tr>').join('')+'</table></div></div>'}).join('');
     $('cnt').textContent=sel.size;return}
   const o=rec(cur,otherRole(role)),os=new Set(o?o.slots.map(wkOf):[]),orl=otherRole(role);
@@ -322,7 +323,7 @@ $('send').addEventListener('click',()=>{
   if(!cur)return toast('請先選擇班級');
   if(!sel.size)return toast('請至少點選一個時段');
   if(role==='家長'&&!$('tname').value.trim()){$('tname').focus();return toast('請填寫孩子姓名')}
-  const order=role==='家長'?dateOpts(cur).filter(k=>sel.has(k)):[];if(role!=='家長')SLOTS.forEach(s=>DAYS.forEach(d=>{const k=`週${d} ${s[0]}`;if(sel.has(k))order.push(k)}));
+  const order=role==='家長'?dateOpts(cur).filter(k=>sel.has(k)&&!takenSet(cur).has(k)):[];if(role!=='家長')SLOTS.forEach(s=>DAYS.forEach(d=>{const k=`週${d} ${s[0]}`;if(sel.has(k))order.push(k)}));
   $('send').disabled=true;
   call('submit',{cls:cur,role,name:$('tname').value.trim(),note:$('tnote').value.trim(),slots:order})
    .then(d=>{mergeCls(cur,d);showMatch();toast('已送出，謝謝您！');$('match').scrollIntoView({behavior:'smooth',block:'center'})})
@@ -431,9 +432,16 @@ function nfWhen(c){const d=ymd(c.date);return `${d.getMonth()+1}/${d.getDate()}�
 function nfText(c,who){const stu=stuOf(c),place=$('nfPlace').value.trim()||'資源三班教室';
   return who==='家長'?['【IEP會議時間通知】',`${stu||'孩子'}本學期的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','當天再請您準時出席，若臨時有事請提前告訴我，謝謝您！'].join('\n')
    :['【IEP會議時間通知】',`${c.cls} ${stu} 的 IEP 會議時間已經確定：`,'',`📅 ${nfWhen(c)}`,`📍 ${place}`,'','再麻煩老師撥空出席，謝謝您！'].join('\n')}
-function renderNf(){const td=today(),L=okL.filter(c=>c.date>=td);
-  $('nfList').innerHTML=L.length?L.map(c=>{const i=okL.indexOf(c);return `<div class="nf"><h3>${esc(c.cls)} ${esc(stuOf(c))}　${esc(nfWhen(c))}</h3><div class="nfg">`+
-    ['導師','家長'].map(w=>{const v=w==='導師'?c.sentT:c.sentP;return `<div class="${v?'sentbox':''}"><b>給${w}</b>${v?`<span class="sentok">✓ 已傳送 ${esc(v.replace(/^✓ /,''))}</span>`:''}<pre>${esc(nfText(c,w))}</pre><div class="row"><button data-nfc="${i}|${w}">複製</button><a class="line" href="https://line.me/R/share?text=${encodeURIComponent(nfText(c,w))}" target="_blank" rel="noopener">用 LINE 傳送</a><label class="sentck"><input type="checkbox" data-sent="${i}|${w}" ${v?'checked':''}> 已傳送</label></div></div>`}).join('')+'</div></div>'}).join(''):'<p class="muted">目前沒有即將舉行的會議。</p>'}
+let nfG='';const CN='〇一二三四五六';
+function renderNf(){const td=today(),A=okL.filter(c=>c.date>=td),gs=[...new Set(A.map(c=>c.cls[0]))].sort();
+  if(!gs.includes(nfG))nfG=gs[0]||'';
+  $('nfTabs').innerHTML=gs.map(g=>{const n=A.filter(c=>c.cls[0]===g),left=n.filter(c=>!(c.sentT&&c.sentP)).length;
+    return `<button class="${g===nfG?'':'ghost'}" data-g="${g}">${CN[+g]||g}年級<small style="font-weight:400;margin-left:6px">${left?`未傳 ${left}`:'✓ 全部已傳'}</small></button>`}).join('');
+  const L=A.filter(c=>c.cls[0]===nfG);
+  $('nfList').innerHTML=L.length?L.map(c=>{const i=okL.indexOf(c),both=c.sentT&&c.sentP;
+    return `<details class="nf${both?' done':''}" ${both?'':'open'}><summary><b>${esc(c.cls)} ${esc(stuOf(c))}</b>　${esc(nfWhen(c))}${both?'<span class="sentok">✓ 導師、家長都已傳送</span>':`<span class="muted" style="margin-left:8px;font-size:14px">${c.sentT?'導師✓':'導師未傳'}・${c.sentP?'家長✓':'家長未傳'}</span>`}</summary><div class="nfg">`+
+    ['導師','家長'].map(w=>{const v=w==='導師'?c.sentT:c.sentP;return `<div class="${v?'sentbox':''}"><b>給${w}</b>${v?`<span class="sentok">✓ 已傳送 ${esc(v.replace(/^✓ /,''))}</span>`:''}<pre>${esc(nfText(c,w))}</pre><div class="row"><button data-nfc="${i}|${w}">複製</button><a class="line" href="https://line.me/R/share?text=${encodeURIComponent(nfText(c,w))}" target="_blank" rel="noopener">用 LINE 傳送</a><label class="sentck"><input type="checkbox" data-sent="${i}|${w}" ${v?'checked':''}> 已傳送</label></div></div>`}).join('')+'</div></details>'}).join(''):'<p class="muted">目前沒有即將舉行的會議。</p>'}
+$('nfTabs').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){nfG=b.dataset.g;renderNf()}});
 $('nfPlace').addEventListener('input',renderNf);
 $('nfList').addEventListener('change',e=>{const b=e.target.closest('[data-sent]');if(!b)return;const [i,w]=b.dataset.sent.split('|'),c=okL[+i];b.disabled=true;
   call('markSent',{cls:c.cls,date:c.date,time:c.time,who:w,val:b.checked,pin}).then(d=>{setData(d);toast(b.checked?`已標記：${c.cls} ${w}已傳送`:'已取消標記')}).catch(err=>{b.checked=!b.checked;b.disabled=false;toast(err&&err.message||'儲存失敗')})});
