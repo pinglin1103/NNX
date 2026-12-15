@@ -64,8 +64,6 @@ textarea{min-height:190px;resize:vertical}
    <label for="avoid">不互抽組合（選填）</label>
    <textarea id="avoid" style="min-height:90px" placeholder="例：小明、小華"></textarea>
    <p class="hint">一行一組，這兩人不會抽到對方（例如兄弟姊妹、同組）。</p>
-   <label for="budget" style="display:block;margin-top:12px">禮物預算（選填）</label>
-   <input id="budget" placeholder="例：200 元以內">
    <label class="chk"><input type="checkbox" id="ring" checked> 串成一個大圈（傳下去不會斷）</label>
    <label class="chk"><input type="checkbox" id="speak" checked> 揭曉時語音唸出</label>
   </div>
@@ -126,8 +124,7 @@ let pairs=[];
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 {const s=store.get('gx_names');$('names').value=(s===null||s===OLD_SAMPLE)?SAMPLE:s;}
 $('avoid').value=store.get('gx_avoid')??'';
-$('budget').value=store.get('gx_budget')??'';
-['names','avoid','budget'].forEach(k=>$(k).addEventListener('input',()=>store.set('gx_'+k,$(k).value)));
+['names','avoid'].forEach(k=>$(k).addEventListener('input',()=>store.set('gx_'+k,$(k).value)));
 
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function draw(){
@@ -146,7 +143,7 @@ function draw(){
  }
  if(!res){msg.className='msg err';msg.textContent='不互抽的規則太多，排不出來，請刪掉幾組再試。';return}
  const byName=new Map(res);pairs=names.map(n=>[n,byName.get(n)]);
- msg.textContent='抽好了！共 '+names.length+' 人'+($('budget').value.trim()?'，預算：'+$('budget').value.trim():'')+'。結果已藏在禮物盒裡 👇';
+ msg.textContent='抽好了！共 '+names.length+' 人。結果已藏在禮物盒裡 👇';
  $('redraw').hidden=false;$('stage').hidden=false;$('result').hidden=true;$('now').innerHTML='&nbsp;';
  $('cards').innerHTML=pairs.map(([a,b],i)=>`<button class="gift" data-i="${i}" aria-label="${esc(a)}的禮物盒"><div class="in"><div class="face front"><b>${esc(a)}</b></div><div class="face back"><small>${esc(a)} 要送給</small><strong>${esc(b)}</strong></div></div></button>`).join('');
  $('stage').scrollIntoView({behavior:'smooth'});
@@ -171,8 +168,7 @@ $('all').addEventListener('click',()=>{
 });
 $('close').addEventListener('click',()=>{document.querySelectorAll('.gift').forEach(g=>g.classList.remove('open'));$('now').innerHTML='&nbsp;'});
 $('copy').addEventListener('click',async()=>{
- const b=$('budget').value.trim();
- const txt='🎁 交換禮物抽籤結果'+(b?'（預算：'+b+'）':'')+'\n'+pairs.map(([a,c])=>a+' ➜ '+c).join('\n');
+ const txt='🎁 交換禮物抽籤結果\n'+pairs.map(([a,c])=>a+' ➜ '+c).join('\n');
  try{await navigator.clipboard.writeText(txt);$('cmsg').textContent='已複製！'}catch(e){$('cmsg').textContent='無法自動複製，請手動選取上表'}
 });
 if('speechSynthesis' in window)speechSynthesis.getVoices();
