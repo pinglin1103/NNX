@@ -69,6 +69,8 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .sentbox pre{opacity:.5}.sentok{display:inline-block;margin-left:8px;padding:1px 10px;border-radius:99px;background:var(--main);color:#fff;font-size:13px}
 .nfg .row button,.nfg .row a{min-height:38px;padding:6px 14px;font-size:15px}
 .cal td{vertical-align:top}.mt{position:relative;background:color-mix(in srgb,var(--accent) 16%,var(--card));border:1.5px solid var(--accent);border-radius:10px;padding:6px 8px;margin-bottom:4px;font-size:15px;line-height:1.35}.mt b{color:#8E4A57}.mt small{display:block;color:var(--mute);font-size:13px}.mt0{min-height:52px;border:1px dashed var(--line);border-radius:10px;opacity:.5}
+.mt .rec{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--accent);font-size:13px;color:var(--ink);cursor:pointer}.mt .rec input{width:20px;min-height:20px;margin:0}
+.mt.recdone{background:color-mix(in srgb,var(--main) 22%,var(--card));border-color:var(--main)}.mt.recdone .rec{color:var(--deep);font-weight:700;border-top-color:var(--main)}
 .mt .x{position:absolute;top:4px;right:4px;min-height:24px;padding:0 7px;font-size:12px;border-radius:99px;background:var(--sub)}
 .pick.busy,.heat.busy{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;line-height:1.3;color:var(--mute);background:repeating-linear-gradient(135deg,var(--bg) 0 6px,color-mix(in srgb,var(--line) 60%,transparent) 6px 12px);border:1px solid var(--line);min-height:52px;border-radius:10px}
 .pick.hint{background:color-mix(in srgb,var(--accent) 16%,var(--card));color:#8E4A57;border-style:solid}
@@ -233,7 +235,7 @@ function call(fn,arg){
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,data:arg})}).then(r=>r.json()).then(chk);
   }
   const d=demoLoad();
-  if(fn==='markSent'){const k=(d.confirmed||[]).find(x=>x.cls===arg.cls&&x.date===arg.date&&x.time===arg.time);if(k)k[arg.who==='家長'?'sentP':'sentT']=arg.val?'✓ '+now().slice(5):'';try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
+  if(fn==='markSent'){const k=(d.confirmed||[]).find(x=>x.cls===arg.cls&&x.date===arg.date&&x.time===arg.time);if(k)k[arg.who==='家長'?'sentP':arg.who==='紀錄'?'minutes':'sentT']=arg.val?'✓ '+now().slice(5):'';try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='setRange'){d.range={start:arg.start,end:arg.end,skip:arg.skip||[]};try{localStorage.setItem('iep-demo',JSON.stringify(d))}catch(e){}}
   if(fn==='getSum')return Promise.resolve({classes:d.classes,rows:d.rows.filter(r=>(r.role||'導師')==='導師')});
   if(fn==='getCls')return Promise.resolve({title:d.title,rows:d.rows.filter(r=>r.cls===arg)});
@@ -459,7 +461,7 @@ function renderOk(){renderAuto();renderSumTxt();if(D.range&&document.activeEleme
         days.map(d=>`<th>星期${WK[ymd(d).getDay()]}<small>${ymd(d).getMonth()+1}/${ymd(d).getDate()}</small></th>`).join('')+'</tr>'+
         rowsU.map(n=>{const sl=SLOTS.find(q=>q[0]===n);return `<tr><th class="s">${n}${sl?`<small>${sl[1]}</small>`:''}</th>`+days.map(d=>{
           const L=okL.map((c,i)=>({c,i})).filter(o=>o.c.date===d&&slotOf(o.c.time)===n);
-          return `<td>${L.length?L.map(o=>`<div class="mt"><b>${esc(o.c.cls)}</b> ${esc(stuOf(o.c))}<small>${esc(String(o.c.time).split(/[–-]/)[0].replace(/^0/,''))}</small>${pin?`<button class="x" data-un="${o.i}" aria-label="取消 ${esc(o.c.cls)}">✕</button>`:''}</div>`).join(''):'<div class="mt0"></div>'}</td>`}).join('')+'</tr>'}).join('')+'</table></div></div>'}).join('');
+          return `<td>${L.length?L.map(o=>`<div class="mt${o.c.minutes?' recdone':''}"><b>${esc(o.c.cls)}</b> ${esc(stuOf(o.c))}<small>${esc(String(o.c.time).split(/[–-]/)[0].replace(/^0/,''))}</small>${pin?`<button class="x" data-un="${o.i}" aria-label="取消 ${esc(o.c.cls)}">✕</button><label class="rec"><input type="checkbox" data-rec="${o.i}" ${o.c.minutes?'checked':''}> 已完成會議紀錄</label>`:''}</div>`).join(''):'<div class="mt0"></div>'}</td>`}).join('')+'</tr>'}).join('')+'</table></div></div>'}).join('');
   }
   renderNf();
   $('okLogin').hidden=!!pin;$('okEdit').hidden=!pin;
@@ -470,6 +472,8 @@ $('kSave').addEventListener('click',()=>{const cls=norm($('kCls').value),date=$(
   $('kSave').disabled=true;
   call('confirm',{cls,date,time,note:$('kNote').value.trim(),pin}).then(d=>{setData(d);$('kAll').checked=false;$('kNote').value='';toast(`已標記 ${cls} 班 ${fmtD(date)} ${time}`)})
    .catch(e=>{toast(e&&e.message||'儲存失敗');if(/密碼/.test(e&&e.message))setPin('')}).finally(()=>$('kSave').disabled=false)});
+$('okList').addEventListener('change',e=>{const b=e.target.closest('[data-rec]');if(!b)return;const c=okL[+b.dataset.rec];b.disabled=true;
+  call('markSent',{cls:c.cls,date:c.date,time:c.time,who:'紀錄',val:b.checked,pin}).then(d=>{setData(d);toast(b.checked?`${c.cls} ${stuOf(c)}：已完成會議紀錄`:'已取消勾選')}).catch(err=>{b.checked=!b.checked;b.disabled=false;toast(err&&err.message||'儲存失敗')})});
 $('okList').addEventListener('click',e=>{const b=e.target.closest('[data-un]');if(!b)return;const c=okL[+b.dataset.un];
   if(!window.confirm(`確定要取消 ${c.cls} 班 ${fmtD(c.date)} ${c.time} 這場會議嗎？`))return;
   call('unconfirm',{cls:c.cls,date:c.date,time:c.time,pin}).then(d=>{setData(d);toast('已取消')}).catch(e=>toast(e&&e.message||'取消失敗'))});
