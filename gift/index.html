@@ -29,7 +29,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 header{position:relative;overflow:hidden;background:var(--sage);color:#fffdf9;border-bottom:8px solid var(--rose);box-shadow:inset 0 -4px 0 var(--gold)}
 header .band{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;padding-bottom:0!important}
 header .txt{padding-bottom:clamp(24px,5vw,44px)}
-.santa{width:clamp(50px,6vw,66px);height:auto;margin-bottom:-6px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.25));transform-origin:50% 100%;animation:wave 3.2s ease-in-out infinite}
+.santa{width:clamp(42px,5vw,50px);height:auto;margin-bottom:-6px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.25));transform-origin:50% 100%;animation:wave 3.2s ease-in-out infinite}
 @keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}
 .snow{position:absolute;inset:0;pointer-events:none}
 .snow i{position:absolute;top:-10px;color:#fff;opacity:.7;font-style:normal;animation:fall linear infinite}
@@ -44,8 +44,9 @@ header p{margin:0;opacity:.9}
 .grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
 @media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
 .box{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 10px 30px -18px rgba(40,50,40,.35)}
-.snowman{position:absolute;right:10px;top:-58px;width:78px;height:auto;filter:drop-shadow(0 6px 8px rgba(0,0,0,.15));pointer-events:none}
-@media(max-width:700px){.snowman{top:-50px;width:64px}}
+.snowman,.deer{position:absolute;right:14px;top:-44px;width:56px;height:auto;filter:drop-shadow(0 6px 8px rgba(0,0,0,.15));pointer-events:none}
+@media(max-width:700px){.snowman,.deer{top:-40px;width:50px}}
+@media(max-width:700px){.deer{right:90px}}
 textarea,input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
 textarea{min-height:190px;resize:vertical}
 .hint{color:var(--mute);font-size:14px;margin:6px 0 0}
@@ -54,7 +55,7 @@ textarea{min-height:190px;resize:vertical}
 .chk input{width:22px;height:22px;accent-color:var(--sage)}
 .start{display:flex;align-items:center;gap:clamp(12px,3vw,28px);margin-top:22px;padding:14px clamp(16px,3vw,28px);border-radius:20px;background:linear-gradient(120deg,color-mix(in srgb,var(--sage) 14%,var(--card)),var(--card));border:1px solid var(--line)}
 .start .row{margin:0;flex:1}
-.gifts{width:clamp(92px,14vw,140px);height:auto;margin:-34px 0 -6px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.18))}
+.gifts{width:62px;height:auto;margin:-18px 0 -4px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.18))}
 .go{box-shadow:0 4px 0 color-mix(in srgb,var(--rose) 70%,#000);background:var(--rose);color:#fff;font-weight:700;font-size:18px;padding:10px 26px}
 .ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
 .msg{min-height:1.6em;margin-top:8px;font-weight:500}
@@ -63,6 +64,7 @@ textarea{min-height:190px;resize:vertical}
 <section class="band">
  <div class="grid">
   <div class="box">
+   <img class="deer" src="reindeer.webp" alt="" width="300" height="299">
    <h2>參加名單</h2>
    <textarea id="names" placeholder="一行一個名字"></textarea>
    <p class="hint">一行一個名字，也可以用頓號、逗號分隔。範例名單可直接換掉。</p>
