@@ -27,9 +27,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 <body>
 <style>
 header{position:relative;overflow:hidden;background:var(--sage);color:#fffdf9;border-bottom:8px solid var(--rose);box-shadow:inset 0 -4px 0 var(--gold)}
-header .band{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;padding-bottom:0!important}
-header .txt{padding-bottom:clamp(24px,5vw,44px)}
-.santa{width:clamp(42px,5vw,50px);height:auto;margin-bottom:-6px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.25));transform-origin:50% 100%;animation:wave 3.2s ease-in-out infinite}
+header .band{position:relative;z-index:1}
+.hdeer{width:clamp(40px,6vw,56px);height:auto;vertical-align:-.12em;margin-left:.25em;filter:drop-shadow(0 4px 6px rgba(0,0,0,.25));transform-origin:50% 100%;animation:wave 3.2s ease-in-out infinite}
+.ih{display:flex;align-items:center;gap:8px}
+.santa{width:34px;height:auto;filter:drop-shadow(0 3px 4px rgba(0,0,0,.15))}
 @keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}
 .snow{position:absolute;inset:0;pointer-events:none}
 .snow i{position:absolute;top:-10px;color:#fff;opacity:.7;font-style:normal;animation:fall linear infinite}
@@ -38,15 +39,14 @@ header .band{padding-block:clamp(24px,5vw,44px)}
 header p{margin:0;opacity:.9}
 .by{font-size:.5em;font-weight:500;opacity:.85}
 </style>
-<header><div class="snow" id="snow" aria-hidden="true"></div><div class="band"><div class="txt"><h1>交換禮物抽籤 <span class="by">by NNX</span></h1><p>輸入名單 → 抽籤 → 一個一個點名字翻牌揭曉（會用台灣中文唸出來）</p></div><img class="santa" src="santa.webp" alt="揮手的聖誕老公公" width="277" height="360"></div></header>
+<header><div class="snow" id="snow" aria-hidden="true"></div><div class="band"><div class="txt"><h1>交換禮物抽籤 <span class="by">by NNX</span><img class="hdeer" src="reindeer.webp" alt="" width="300" height="299"></h1><p>輸入名單 → 抽籤 → 一個一個點名字翻牌揭曉（會用台灣中文唸出來）</p></div></div></header>
 
 <style>
 .grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
 @media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
 .box{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 10px 30px -18px rgba(40,50,40,.35)}
-.snowman,.deer{position:absolute;right:14px;top:-44px;width:56px;height:auto;filter:drop-shadow(0 6px 8px rgba(0,0,0,.15));pointer-events:none}
-@media(max-width:700px){.snowman,.deer{top:-40px;width:50px}}
-@media(max-width:700px){.deer{right:90px}}
+.snowman{position:absolute;right:14px;top:-44px;width:56px;height:auto;filter:drop-shadow(0 6px 8px rgba(0,0,0,.15));pointer-events:none}
+@media(max-width:700px){.snowman{top:-40px;width:50px}}
 textarea,input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
 textarea{min-height:190px;resize:vertical}
 .hint{color:var(--mute);font-size:14px;margin:6px 0 0}
@@ -64,8 +64,7 @@ textarea{min-height:190px;resize:vertical}
 <section class="band">
  <div class="grid">
   <div class="box">
-   <img class="deer" src="reindeer.webp" alt="" width="300" height="299">
-   <h2>參加名單</h2>
+   <h2 class="ih"><img class="santa" src="santa.webp" alt="" width="277" height="360">參加名單</h2>
    <textarea id="names" placeholder="一行一個名字"></textarea>
    <p class="hint">一行一個名字，也可以用頓號、逗號分隔。範例名單可直接換掉。</p>
   </div>
