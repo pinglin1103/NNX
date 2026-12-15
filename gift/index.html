@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交換禮物抽籤 by NNX</title>
+<meta name="claude:search" content="交換禮物抽籤小工具：輸入參加者名單，一鍵隨機抽出誰送禮給誰，不會抽到自己，也可設定不互抽的組合。可逐一點名翻牌揭曉並用台灣中文語音唸出結果，或一次公布全部並複製名單。聖誕節紅綠金配色，類似聖誕節祕密聖誕老人 Secret Santa 抽籤。">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 溫柔、節慶但不吵，適合教室投影與家長群組
+   IDEA: 一疊包好的禮物盒，點一下拆開看你要送誰
+   PICTURE: 禮物卡牌格，翻面揭曉
+   COLOUR and TYPE: 聖誕莫蘭迪 松綠 #4f6b58、莓果紅 #b0494c、暖金 #c9a45c、雪白 #f6f1ea；Noto Sans TC
+   LAYOUT: 名單設定 → 抽籤 → 揭曉卡牌 → 全部結果 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1ea,#1d2420);--card:light-dark(#fffdf9,#27302a);--ink:light-dark(#33302c,#efe9e0);--mute:light-dark(#7a736b,#a9a39a);--sage:light-dark(#4f6b58,#7f9f88);--rose:light-dark(#b0494c,#c9676a);--gold:light-dark(#c9a45c,#d6b674);--sand:light-dark(#e8dcc6,#3d3a30);--line:light-dark(#e2d6c6,#3c463f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1100px;margin:auto}
+h1{font-size:clamp(30px,6vw,46px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+h2{font-size:21px;margin:0 0 12px}
+button{font:inherit;min-height:44px;border-radius:12px;border:0;padding:8px 18px;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:relative;overflow:hidden;background:var(--sage);color:#fffdf9;border-bottom:8px solid var(--rose);box-shadow:inset 0 -4px 0 var(--gold)}
+header .band{position:relative;z-index:1}
+.snow{position:absolute;inset:0;pointer-events:none}
+.snow i{position:absolute;top:-10px;color:#fff;opacity:.7;font-style:normal;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(240px) rotate(180deg)}}
+header .band{padding-block:clamp(24px,5vw,44px)}
+header p{margin:0;opacity:.9}
+.by{font-size:.5em;font-weight:500;opacity:.85}
+</style>
+<header><div class="snow" id="snow" aria-hidden="true"></div><div class="band"><h1>🎄 交換禮物抽籤 <span class="by">by NNX</span></h1><p>輸入名單 → 抽籤 → 一個一個點名字翻牌揭曉（會用台灣中文唸出來）</p></div></header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+textarea,input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
+textarea{min-height:190px;resize:vertical}
+.hint{color:var(--mute);font-size:14px;margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--sage)}
+.go{background:var(--rose);color:#fff;font-weight:700;font-size:18px;padding:10px 26px}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.msg{min-height:1.6em;margin-top:8px;font-weight:500}
+.msg.err{color:#b4544d}
+</style>
+<section class="band">
+ <div class="grid">
+  <div class="box">
+   <h2>參加名單</h2>
+   <textarea id="names" placeholder="一行一個名字"></textarea>
+   <p class="hint">一行一個名字，也可以用頓號、逗號分隔。範例名單可直接換掉。</p>
+  </div>
+  <div class="box">
+   <h2>規則設定</h2>
+   <label for="avoid">不互抽組合（選填）</label>
+   <textarea id="avoid" style="min-height:90px" placeholder="例：小明、小華"></textarea>
+   <p class="hint">一行一組，這兩人不會抽到對方（例如兄弟姊妹、同組）。</p>
+   <label for="budget" style="display:block;margin-top:12px">禮物預算（選填）</label>
+   <input id="budget" placeholder="例：200 元以內">
+   <label class="chk"><input type="checkbox" id="ring" checked> 串成一個大圈（傳下去不會斷）</label>
+   <label class="chk"><input type="checkbox" id="speak" checked> 揭曉時語音唸出</label>
+  </div>
+ </div>
+ <div class="row"><button class="go" id="draw">開始抽籤</button><button class="ghost" id="redraw" hidden>重新抽一次</button></div>
+ <div class="msg" id="msg" role="status"></div>
+</section>
+
+<style>
+#stage[hidden]{display:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.gift{position:relative;height:150px;perspective:800px;background:none;padding:0}
+.in{position:absolute;inset:0;transition:transform .6s;transform-style:preserve-3d}
+.gift.open .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;backface-visibility:hidden;padding:10px;text-align:center}
+.front{background:var(--rose);color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.12)}
+.front::before,.front::after{content:"";position:absolute;background:rgba(255,255,255,.55)}
+.front::before{left:calc(50% - 7px);top:0;bottom:0;width:14px}
+.front::after{top:calc(42% - 7px);left:0;right:0;height:14px}
+.front b{position:relative;z-index:1;background:var(--card);color:var(--ink);padding:4px 12px;border-radius:10px;font-size:18px;margin-top:62px}
+.back{background:var(--card);border:2px solid var(--sage);transform:rotateY(180deg)}
+.back small{color:var(--mute)}
+.back strong{font-size:22px;color:var(--sage);line-height:1.2}
+.gift:nth-child(3n+2) .front{background:var(--sage)}
+.gift:nth-child(3n) .front{background:var(--gold)}
+.gift.open .front{opacity:.6}
+.big{font-size:clamp(22px,4vw,30px);text-align:center;margin:6px 0 18px;min-height:1.4em}
+.big em{font-style:normal;color:var(--rose);font-weight:700}
+</style>
+<section class="band" id="stage" hidden>
+ <h2>點自己的名字，拆開看你要送給誰</h2>
+ <p class="big" id="now">&nbsp;</p>
+ <div class="cards" id="cards"></div>
+ <div class="row"><button class="ghost" id="all">全部公布</button><button class="ghost" id="close">全部蓋回去</button></div>
+</section>
+
+<style>
+#result[hidden]{display:none}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
+th,td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--sand)}
+</style>
+<section class="band" id="result" hidden>
+ <h2>全部結果</h2>
+ <table><thead><tr><th>送禮的人</th><th></th><th>收禮的人</th></tr></thead><tbody id="tb"></tbody></table>
+ <div class="row"><button class="ghost" id="copy">複製結果（貼到 LINE）</button><span id="cmsg" class="hint"></span></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+$('snow').innerHTML=Array.from({length:22},(_,i)=>`<i style="left:${(i*4.6+Math.random()*3).toFixed(1)}%;font-size:${10+Math.random()*12|0}px;animation-duration:${5+Math.random()*6}s;animation-delay:-${Math.random()*8}s">❄</i>`).join('');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const split=t=>t.split(/[\n,，、;；]+/).map(s=>s.trim()).filter(Boolean);
+const SAMPLE='周杰倫\n蔡依林\n許光漢\n楊丞琳\n柯震東\n宋芸樺\n邱澤\n王淨\n曾敬驊\n林依晨';
+const OLD_SAMPLE='小安\n小美\n阿哲\n小晴\n大偉\n可可\n小宇\n芊芊';
+let pairs=[];
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+{const s=store.get('gx_names');$('names').value=(s===null||s===OLD_SAMPLE)?SAMPLE:s;}
+$('avoid').value=store.get('gx_avoid')??'';
+$('budget').value=store.get('gx_budget')??'';
+['names','avoid','budget'].forEach(k=>$(k).addEventListener('input',()=>store.set('gx_'+k,$(k).value)));
+
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function draw(){
+ const msg=$('msg');msg.className='msg';
+ const names=split($('names').value);
+ const dup=names.find((n,i)=>names.indexOf(n)!==i);
+ if(names.length<3){msg.className='msg err';msg.textContent='至少要 3 個人才能交換喔！';return}
+ if(dup){msg.className='msg err';msg.textContent='名字「'+dup+'」重複了，請加個字區分（例：'+dup+'A）';return}
+ const bad=new Set();
+ for(const line of $('avoid').value.split('\n')){const p=split(line);for(const a of p)for(const b of p)if(a!==b)bad.add(a+'|'+b)}
+ const ok=(a,b)=>a!==b&&!bad.has(a+'|'+b);
+ let res=null;
+ for(let t=0;t<20000&&!res;t++){
+  if($('ring').checked){const o=shuffle(names);const p=o.map((n,i)=>[n,o[(i+1)%o.length]]);if(p.every(([a,b])=>ok(a,b)))res=p}
+  else{const r=shuffle(names);if(names.every((n,i)=>ok(n,r[i])))res=names.map((n,i)=>[n,r[i]])}
+ }
+ if(!res){msg.className='msg err';msg.textContent='不互抽的規則太多，排不出來，請刪掉幾組再試。';return}
+ const byName=new Map(res);pairs=names.map(n=>[n,byName.get(n)]);
+ msg.textContent='抽好了！共 '+names.length+' 人'+($('budget').value.trim()?'，預算：'+$('budget').value.trim():'')+'。結果已藏在禮物盒裡 👇';
+ $('redraw').hidden=false;$('stage').hidden=false;$('result').hidden=true;$('now').innerHTML='&nbsp;';
+ $('cards').innerHTML=pairs.map(([a,b],i)=>`<button class="gift" data-i="${i}" aria-label="${esc(a)}的禮物盒"><div class="in"><div class="face front"><b>${esc(a)}</b></div><div class="face back"><small>${esc(a)} 要送給</small><strong>${esc(b)}</strong></div></div></button>`).join('');
+ $('stage').scrollIntoView({behavior:'smooth'});
+}
+function say(t){
+ if(!$('speak').checked||!('speechSynthesis' in window))return;
+ try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=.9;
+ const v=speechSynthesis.getVoices().find(v=>/zh[-_]TW/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}
+}
+$('cards').addEventListener('click',e=>{
+ const g=e.target.closest('.gift');if(!g)return;
+ const [a,b]=pairs[+g.dataset.i];const was=g.classList.contains('open');
+ g.classList.toggle('open');
+ if(!was){$('now').innerHTML=`<em>${esc(a)}</em> 要送禮物給 <em>${esc(b)}</em> 🎉`;say(a+'，要送禮物給，'+b)}
+});
+$('draw').addEventListener('click',draw);
+$('redraw').addEventListener('click',draw);
+$('all').addEventListener('click',()=>{
+ document.querySelectorAll('.gift').forEach(g=>g.classList.add('open'));
+ $('tb').innerHTML=pairs.map(([a,b])=>`<tr><td>${esc(a)}</td><td>➜</td><td>${esc(b)}</td></tr>`).join('');
+ $('result').hidden=false;$('result').scrollIntoView({behavior:'smooth'});
+});
+$('close').addEventListener('click',()=>{document.querySelectorAll('.gift').forEach(g=>g.classList.remove('open'));$('now').innerHTML='&nbsp;'});
+$('copy').addEventListener('click',async()=>{
+ const b=$('budget').value.trim();
+ const txt='🎁 交換禮物抽籤結果'+(b?'（預算：'+b+'）':'')+'\n'+pairs.map(([a,c])=>a+' ➜ '+c).join('\n');
+ try{await navigator.clipboard.writeText(txt);$('cmsg').textContent='已複製！'}catch(e){$('cmsg').textContent='無法自動複製，請手動選取上表'}
+});
+if('speechSynthesis' in window)speechSynthesis.getVoices();
+}
+</script>
+</body>
+</html>
