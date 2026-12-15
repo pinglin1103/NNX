@@ -27,7 +27,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 <body>
 <style>
 header{position:relative;overflow:hidden;background:var(--sage);color:#fffdf9;border-bottom:8px solid var(--rose);box-shadow:inset 0 -4px 0 var(--gold)}
-header .band{position:relative;z-index:1}
+header .band{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;padding-bottom:0!important}
+header .txt{padding-bottom:clamp(24px,5vw,44px)}
+.santa{width:clamp(110px,18vw,190px);height:auto;margin-bottom:-6px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.25));transform-origin:50% 100%;animation:wave 3.2s ease-in-out infinite}
+@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}
 .snow{position:absolute;inset:0;pointer-events:none}
 .snow i{position:absolute;top:-10px;color:#fff;opacity:.7;font-style:normal;animation:fall linear infinite}
 @keyframes fall{to{transform:translateY(240px) rotate(180deg)}}
@@ -35,19 +38,24 @@ header .band{padding-block:clamp(24px,5vw,44px)}
 header p{margin:0;opacity:.9}
 .by{font-size:.5em;font-weight:500;opacity:.85}
 </style>
-<header><div class="snow" id="snow" aria-hidden="true"></div><div class="band"><h1>🎄 交換禮物抽籤 <span class="by">by NNX</span></h1><p>輸入名單 → 抽籤 → 一個一個點名字翻牌揭曉（會用台灣中文唸出來）</p></div></header>
+<header><div class="snow" id="snow" aria-hidden="true"></div><div class="band"><div class="txt"><h1>交換禮物抽籤 <span class="by">by NNX</span></h1><p>輸入名單 → 抽籤 → 一個一個點名字翻牌揭曉（會用台灣中文唸出來）</p></div><img class="santa" src="santa.webp" alt="揮手的聖誕老公公" width="277" height="360"></div></header>
 
 <style>
 .grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
 @media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
-.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.box{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 10px 30px -18px rgba(40,50,40,.35)}
+.snowman{position:absolute;right:10px;top:-58px;width:78px;height:auto;filter:drop-shadow(0 6px 8px rgba(0,0,0,.15));pointer-events:none}
+@media(max-width:700px){.snowman{top:-50px;width:64px}}
 textarea,input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
 textarea{min-height:190px;resize:vertical}
 .hint{color:var(--mute);font-size:14px;margin:6px 0 0}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .chk{display:flex;gap:8px;align-items:center;min-height:44px}
 .chk input{width:22px;height:22px;accent-color:var(--sage)}
-.go{background:var(--rose);color:#fff;font-weight:700;font-size:18px;padding:10px 26px}
+.start{display:flex;align-items:center;gap:clamp(12px,3vw,28px);margin-top:22px;padding:14px clamp(16px,3vw,28px);border-radius:20px;background:linear-gradient(120deg,color-mix(in srgb,var(--sage) 14%,var(--card)),var(--card));border:1px solid var(--line)}
+.start .row{margin:0;flex:1}
+.gifts{width:clamp(92px,14vw,140px);height:auto;margin:-34px 0 -6px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.18))}
+.go{box-shadow:0 4px 0 color-mix(in srgb,var(--rose) 70%,#000);background:var(--rose);color:#fff;font-weight:700;font-size:18px;padding:10px 26px}
 .ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
 .msg{min-height:1.6em;margin-top:8px;font-weight:500}
 .msg.err{color:#b4544d}
@@ -60,6 +68,7 @@ textarea{min-height:190px;resize:vertical}
    <p class="hint">一行一個名字，也可以用頓號、逗號分隔。範例名單可直接換掉。</p>
   </div>
   <div class="box">
+   <img class="snowman" src="snowman.webp" alt="" width="276" height="360">
    <h2>規則設定</h2>
    <label for="avoid">不互抽組合（選填）</label>
    <textarea id="avoid" style="min-height:90px" placeholder="例：小明、小華"></textarea>
@@ -68,7 +77,7 @@ textarea{min-height:190px;resize:vertical}
    <label class="chk"><input type="checkbox" id="speak" checked> 揭曉時語音唸出</label>
   </div>
  </div>
- <div class="row"><button class="go" id="draw">開始抽籤</button><button class="ghost" id="redraw" hidden>重新抽一次</button></div>
+ <div class="start"><div class="row"><button class="go" id="draw">開始抽籤</button><button class="ghost" id="redraw" hidden>重新抽一次</button></div><img class="gifts" src="gifts.webp" alt="" width="327" height="360"></div>
  <div class="msg" id="msg" role="status"></div>
 </section>
 
