@@ -68,6 +68,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
 .sentck{display:inline-flex;align-items:center;gap:6px;font-size:16px;color:var(--ink);margin-left:auto;cursor:pointer}.sentck input{width:24px;min-height:24px;margin:0}
 .sentbox pre{opacity:.5}.sentok{display:inline-block;margin-left:8px;padding:1px 10px;border-radius:99px;background:var(--main);color:#fff;font-size:13px}
 .nfg .row button,.nfg .row a{min-height:38px;padding:6px 14px;font-size:15px}
+.chip.pc{background:#8E4A57;color:#fff;border-color:#8E4A57;font-weight:700}
 .cal td{vertical-align:top}.mt{position:relative;background:color-mix(in srgb,var(--accent) 16%,var(--card));border:1.5px solid var(--accent);border-radius:10px;padding:6px 8px;margin-bottom:4px;font-size:15px;line-height:1.35}.mt b{color:#8E4A57}.mt small{display:block;color:var(--mute);font-size:13px}.mt0{min-height:52px;border:1px dashed var(--line);border-radius:10px;opacity:.5}
 .mt .rec{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--accent);font-size:13px;color:var(--ink);cursor:pointer}.mt .rec input{width:20px;min-height:20px;margin:0}
 .mt.recdone{background:color-mix(in srgb,var(--main) 22%,var(--card));border-color:var(--main)}.mt.recdone .rec{color:var(--deep);font-weight:700;border-top-color:var(--main)}
@@ -201,6 +202,7 @@ table.tt{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}
     <pre id="sumTxt" class="msg" style="margin-top:12px;max-width:none;font-family:inherit"></pre>
     <div class="row" style="margin-top:10px"><button id="sCopy">複製總表</button><span class="muted">可直接貼到 LINE</span></div>
   </div>
+  <div class="card"><h2>家長填寫的時間</h2><p class="muted" style="margin-top:0">每班家長原本勾選的所有時間；酒紅色是最後確定的那一個。</p><div id="parList"></div></div>
   <div class="card"><h2>已排定日期的 IEP 會議</h2><p class="muted" style="margin-top:0">一週一張課表，已經過去的週會變淡。</p><div id="okList"></div></div>
 </section>
 </main>
@@ -449,7 +451,14 @@ $('nfList').addEventListener('change',e=>{const b=e.target.closest('[data-sent]'
   call('markSent',{cls:c.cls,date:c.date,time:c.time,who:w,val:b.checked,pin}).then(d=>{setData(d);toast(b.checked?`已標記：${c.cls} ${w}已傳送`:'已取消標記')}).catch(err=>{b.checked=!b.checked;b.disabled=false;toast(err&&err.message||'儲存失敗')})});
 $('nfList').addEventListener('click',e=>{const b=e.target.closest('[data-nfc]');if(!b)return;const [i,w]=b.dataset.nfc.split('|');const t=nfText(okL[+i],w);
   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(`已複製給${w}的通知`)).catch(()=>{const r=document.createRange();r.selectNodeContents(b.closest('div').querySelector('pre'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('請按 Ctrl+C／長按複製')})});
-function renderOk(){renderAuto();renderSumTxt();if(D.range&&document.activeElement!==$('rStart')&&document.activeElement!==$('rEnd')){$('rStart').value=D.range.start||'';$('rEnd').value=D.range.end||'';if(document.activeElement!==$('rSkip'))$('rSkip').value=(D.range.skip||[]).map(x=>`${+x.slice(5,7)}/${+x.slice(8,10)}`).join('、')}
+function renderPar(){
+  const P=D.rows.filter(r=>r.role==='家長').sort((a,b)=>a.cls.localeCompare(b.cls));
+  $('parList').innerHTML=P.length?'<div class="scroll"><table class="okl"><tr><th>班級</th><th>學生</th><th>填寫時間</th><th>家長勾選的時間</th></tr>'+P.map(r=>{
+    const conf=(D.confirmed||[]).filter(c=>c.cls===r.cls);
+    const isC=k=>isD(k)&&conf.some(c=>c.date===k.slice(0,10)&&String(c.time).startsWith(slotT(k.slice(11)).split('–')[0]));
+    const ks=r.slots.slice().sort((a,b)=>isD(a)&&isD(b)?dsort(a,b):0);
+    return `<tr><td><b>${esc(r.cls)}</b></td><td>${esc(r.name||'—')}</td><td class="t muted">${esc(r.time)}</td><td>${ks.length?ks.map(k=>`<span class="chip${isC(k)?' pc':''}">${esc(fmtK(k))}</span>`).join(''):'<span class="muted">（沒有勾選）</span>'}${r.note?`<div class="muted" style="font-size:14px">備註：${esc(r.note)}</div>`:''}</td></tr>`}).join('')+'</table></div>':'<p class="muted">還沒有家長填寫。</p>'}
+function renderOk(){renderAuto();renderPar();renderSumTxt();if(D.range&&document.activeElement!==$('rStart')&&document.activeElement!==$('rEnd')){$('rStart').value=D.range.start||'';$('rEnd').value=D.range.end||'';if(document.activeElement!==$('rSkip'))$('rSkip').value=(D.range.skip||[]).map(x=>`${+x.slice(5,7)}/${+x.slice(8,10)}`).join('、')}
   okL=(D.confirmed||[]).slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const t=today();
   const slotOf=tm=>{const a=String(tm).split(/[–-]/)[0].replace(/^(\d):/,'0$1:');const x=SLOTS.find(q=>q[1].startsWith(a));return x?x[0]:'其他時間'};
   if(!okL.length){$('okList').innerHTML='<p class="muted">還沒有確定的會議。</p>'}else{
