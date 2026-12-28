@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-TW"><head><meta charset="utf-8">
+<title>寒假安親意願填寫</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--head:light-dark(#BCD8E6,#2C4552);--headink:light-dark(#22404F,#E6F1F6);--bg:light-dark(#EFF6FA,#1E282E);--card:light-dark(#fff,#29363D);--main:light-dark(#467690,#4A7A94);--soft:light-dark(#D6E8F1,#344A56);--sub:light-dark(#E3EDF2,#3A464C);--accent:light-dark(#35637D,#9CC7DC);--on:light-dark(#fff,#14242C);--text:light-dark(#2F4049,#E6EEF2);--mute:light-dark(#566A75,#A9BBC4);--line:light-dark(#BDD0DA,#48606C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:18px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1{font-size:clamp(25px,5vw,36px);line-height:1.2;margin:0}h2{font-size:23px;margin:0 0 10px}p{margin:6px 0}
+button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:8px 14px}
+button{cursor:pointer}button.go{background:var(--accent);color:var(--on);border-color:transparent;font-weight:700;padding:12px 26px}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--head);color:var(--headink);padding:22px 16px}
+header>div,main{max-width:960px;margin:auto}
+main{padding:22px 16px 60px}.mute{color:var(--mute);font-size:16px}
+.namebox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.namebox label{font-weight:700;font-size:21px}.namebox input{flex:1 1 200px;max-width:320px;font-size:21px}
+.msg{padding:10px 14px;border-radius:12px;background:var(--soft);margin:10px 0}.msg.bad{background:#A3525C;color:#fff}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+</style>
+<header><div><h1>寒假安親意願填寫</h1><p>115 學年度寒假，1/21 到 2/3，共 10 天、三個班</p>
+</div></header>
+<main>
+<section id="fill">
+ <div class="namebox"><label for="who">老師姓名</label><input id="who" autocomplete="off" maxlength="12" placeholder="請填全名"></div>
+ <p class="mute" style="margin:-8px 0 20px">之前填過要修改，用同樣的姓名重新填一次再送出，就會取代上次的內容。</p>
+<style>
+fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:700;font-size:21px;padding:0;margin-bottom:8px}
+.range{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:20px}.range select{font-size:21px;min-width:84px}
+.chips{display:grid;gap:8px}.dates{grid-template-columns:repeat(5,minmax(0,1fr))}.cls{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chips button{min-height:66px;padding:6px 2px;font-size:20px;font-weight:700;line-height:1.25}.chips small{display:block;font-size:15px;font-weight:400}
+.cls button{align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 2px}.cls small{white-space:pre-line;font-size:17px;line-height:1.5;margin-top:4px}
+.chips button[aria-pressed=true]{background:var(--main);color:#fff;border-color:transparent}
+.send{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}#note{width:100%}
+</style>
+ <fieldset><legend>想帶幾天？</legend><div class="range"><select id="min" aria-label="最少幾天"></select>天，到<select id="max" aria-label="最多幾天"></select>天</div></fieldset>
+ <fieldset><legend>可以上哪幾號？</legend><div class="tools"><button id="all" type="button">每天都可以</button><button id="none" type="button">全部清除</button></div><div class="chips dates" id="off"></div></fieldset>
+ <fieldset><legend>可以帶哪些班？</legend><p class="mute">可以選不只一班，每天只會排一班。</p><div class="chips cls" id="cls"></div></fieldset>
+ <p style="margin-top:18px"><label for="note">備註（可不填，例如：只能上午）</label></p><input id="note" maxlength="60">
+ <div class="send"><button class="go" id="send">送出意願</button><span id="cnt" class="mute"></span></div>
+ <div id="sent" class="msg" role="status" hidden></div>
+</section>
+</main>
+<script>
+{
+const API="https://script.google.com/macros/s/AKfycbzrX5XpFOVyWcS7nQbuL9m6K40NZTZnBU2aUJYmcvdhnLl6d_ezX4Wuq3WMgwY2yiYS/exec";
+const DAYS=[['1/21','四'],['1/22','五'],['1/25','一'],['1/26','二'],['1/27','三'],['1/28','四'],['1/29','五'],['2/1','一'],['2/2','二'],['2/3','三']];
+const $=i=>document.getElementById(i),noDay=()=>new Set(DAYS.map(d=>d[0]));
+let off,cls;
+function say(t,bad){const e=$('sent');e.textContent=t;e.className='msg'+(bad?' bad':'');e.hidden=!t}
+for(const i of['min','max'])$(i).innerHTML=DAYS.map((_,n)=>`<option>${n+1}</option>`).join('');
+$('off').innerHTML=DAYS.map(([d])=>`<button type="button" data-d="${d}">${d}<small></small></button>`).join('');
+$('cls').innerHTML=[1,2,3].map(c=>`<button type="button" data-c="${c}"></button>`).join('');
+function draw(){
+ $('off').querySelectorAll('button').forEach((b,i)=>{const on=!off.has(b.dataset.d);b.setAttribute('aria-pressed',on);b.lastChild.textContent=(on?'✓ ':'')+'週'+DAYS[i][1]});
+ $('cls').querySelectorAll('button').forEach(b=>{const on=cls.has(+b.dataset.c);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'')+'特'+b.dataset.c});
+ $('cnt').textContent=off.size<DAYS.length?`已選 ${DAYS.length-off.size} 天`:'還沒有選日期'}
+function reset(){off=noDay();cls=new Set([1,2,3]);$('min').value=1;$('max').value=3;$('note').value='';$('who').value='';draw()}
+const flip=(s,k)=>{s.has(k)?s.delete(k):s.add(k);say('');draw()};
+$('min').onchange=()=>{if(+$('max').value<+$('min').value)$('max').value=$('min').value};
+$('max').onchange=()=>{if(+$('max').value<+$('min').value)$('min').value=$('max').value};
+$('off').onclick=e=>{const b=e.target.closest('button');if(b)flip(off,b.dataset.d)};
+$('cls').onclick=e=>{const b=e.target.closest('button');if(b)flip(cls,+b.dataset.c)};
+$('all').onclick=()=>{off.clear();say('');draw()};$('none').onclick=()=>{off=noDay();draw()};
+$('send').onclick=async()=>{
+ const name=$('who').value.replace(/\s+/g,''),min=+$('min').value,max=+$('max').value,n=DAYS.length-off.size;
+ if(!name){say('請先填老師姓名。',1);$('who').focus();return}
+ if(!n)return say('請選可以上的日期。',1);
+ if(!cls.size)return say('請至少選一個可以帶的班。',1);
+ if(n<min)return say(`您最少想帶 ${min} 天，但只選了 ${n} 個日期，請調整天數或日期。`,1);
+ $('send').disabled=true;say('送出中，大約需要幾秒鐘…');
+ try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({row:{name,min,max,off:[...off],cls:[...cls],note:$('note').value.trim()}})});
+  const j=await r.json();if(j.error||!j.ok)throw 0;
+  reset();say(`已收到 ${name}老師的意願（${min} 到 ${max} 天），謝謝！`)}
+ catch(e){say('沒有存成功，您填的內容還在，請再按一次送出。',1)}
+ $('send').disabled=false};
+reset();
+}
+</script></body></html>
