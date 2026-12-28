@@ -165,7 +165,7 @@ function drawAdmin(){
   return `<div class="person${ok?' ok':''}"><header><b>${esc(r.name)}</b><button data-del="${esc(r.name)}">移除</button></header>
   <p>想帶 <b>${esc(r.min)} 到 ${esc(r.max)}</b> 天，可以帶 <b>${r.cls.map(c=>'特'+esc(c)).join('、')}</b></p>
   <div class="mini">${DAYS.map(([d],i)=>{const y=!r.off.includes(d),c=[1,2,3].find(c=>P[key(i,c)]==r.name);return `<span class="${y?'y':''}">${d}<small>${c?'排特'+c:y?'可以':'不行'}</small></span>`}).join('')}</div>
-  ${W.c||W.d.length?`<p>★ 最希望：<b>${[W.c?'特'+W.c:'',W.d.map(esc).join('、')].filter(Boolean).join('，')}</b></p>`:''}${rest?`<p>備註：${esc(rest)}</p>`:''}<p class="mute">目前排 ${g} 天${g<r.min?'（少於想帶的天數）':g>r.max?'（多於想帶的天數）':''}${r.time?'，'+new Date(r.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' 填寫':''}</p><div class="lock">${ok?`<b>✓ 已確認排定</b><button data-un="${n}">取消排定</button>`:`${g?`<button class="go" data-ok="${n}" data-c="0">照目前的安排確認</button>`:''}${r.cls.map(c=>`<button data-ok="${n}" data-c="${+c}">都排特${+c}</button>`).join('')}`}</div></div>`}).join(''):'<p class="mute">還沒有老師填寫。把連結傳給老師，填寫後按「更新名單」就會出現在這裡。</p>';
+  ${W.c||W.d.length?`<p>★ 最希望：<b>${[W.c?'特'+W.c:'',W.d.map(esc).join('、')].filter(Boolean).join('，')}</b></p>`:''}${rest?`<p>備註：${esc(rest)}</p>`:''}<p class="mute">目前排 ${g} 天${g<r.min?'（少於想帶的天數）':g>r.max?'（多於想帶的天數）':''}${r.time?'，'+new Date(r.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' 填寫':''}</p><div class="lock">${ok?`<b>✓ 已確認排定</b><button data-un="${n}">取消排定</button>`:`${g?`<button class="go" data-ok="${n}" data-c="0">照目前的安排確認</button>`:''}${[1,2,3].map(c=>`<button data-ok="${n}" data-c="${+c}">都排特${+c}</button>`).join('')}`}</div></div>`}).join(''):'<p class="mute">還沒有老師填寫。把連結傳給老師，填寫後按「更新名單」就會出現在這裡。</p>';
 }
 $('plan').onchange=async e=>{const k=e.target.dataset.k,v=e.target.value,old={...fix};v=='*auto'?delete fix[k]:fix[k]=v;drawAdmin();
  try{await post({act:'fix',fix})}catch(x){fix=old;drawAdmin();$('stat').textContent='剛才的更改沒有存成功，請再選一次。'}};
@@ -174,7 +174,7 @@ $('people').onclick=async e=>{
  const L=e.target.closest('[data-ok]'),U=e.target.closest('[data-un]');
  if(U){const n=U.dataset.un,f=Object.fromEntries(Object.entries(fix).filter(([k,v])=>v!=n&&k!='ok_'+n));return saveFix(f,U,'沒有存成功，請再按一次。')}
  if(L){const n=L.dataset.ok,c=+L.dataset.c,t=rows.find(x=>x.name==n),P=assign(),f=Object.fromEntries(Object.entries(fix).filter(([,v])=>v!=n));let cnt=0;const skip=[];
-  if(c)DAYS.forEach(([d],i)=>{if(cnt>=t.max||!can(t,i,c))return;if(f[key(i,c)]&&f['ok_'+f[key(i,c)]]){skip.push(d);return}f[key(i,c)]=n;cnt++});
+  if(c)DAYS.forEach(([d],i)=>{if(cnt>=t.max||t.off.includes(d))return;if(f[key(i,c)]&&f['ok_'+f[key(i,c)]]){skip.push(d);return}f[key(i,c)]=n;cnt++});
   else ALL.forEach(k=>{if(P[k]==n){f[k]=n;cnt++}});
   if(!cnt){$('who2').textContent=`${n}老師可以的日期，特${c} 都已排定別人了。`;return}
   f['ok_'+n]='1';await saveFix(f,L,'沒有存成功，請再按一次。');if(skip.length)$('who2').textContent=`${n}老師已排定 ${cnt} 天；${skip.join('、')} 的特${c} 已排定別人，沒有排進去。`;return}
