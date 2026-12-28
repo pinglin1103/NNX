@@ -37,12 +37,13 @@ fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:700;font-size:21p
 .cls button{align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 2px}.cls button:has(strong){justify-content:flex-start}.cls strong{font-size:15px;margin-top:10px;border-top:1px solid currentColor;width:86%;padding-top:6px}.cls i{font-style:normal;font-weight:400;font-size:14px;margin-top:4px}.cls i+small{margin-top:0}
 .cls small{white-space:pre-line;font-size:17px;line-height:1.5;margin-top:4px}
 .chips button[aria-pressed=true]{background:var(--main);color:#fff;border-color:transparent}
-.send{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}#note{width:100%}
+.send{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}.send{margin-bottom:0}#wday button[aria-pressed=true],#wcls button[aria-pressed=true]{background:var(--accent);color:var(--on)}
 </style>
  <fieldset><legend>想帶幾天？</legend><div class="range"><select id="min" aria-label="最少幾天"></select>天，到<select id="max" aria-label="最多幾天"></select>天</div></fieldset>
  <fieldset><legend>可以上哪幾號？</legend><div class="tools"><button id="all" type="button">每天都可以</button><button id="none" type="button">全部清除</button></div><div class="chips dates" id="off"></div></fieldset>
  <fieldset><legend>可以帶哪些班？</legend><p class="mute">可以選不只一班，每天只會排一班。</p><p class="mute" id="listmsg" role="status" hidden>助理老師和學生名單載入中…</p><div class="chips cls" id="cls"></div></fieldset>
- <p style="margin-top:18px"><label for="note">備註（可不填，例如：只能上午）</label></p><input id="note" maxlength="60">
+ <fieldset id="wantc"><legend>最希望帶哪一班？</legend><p class="mute">可不選。</p><div class="chips cls" id="wcls"></div></fieldset>
+ <fieldset id="wantd"><legend>最希望哪幾天？</legend><p class="mute">可不選，從您可以上的日期裡挑。</p><div class="chips dates" id="wday"></div></fieldset>
  <div class="send"><button class="go" id="send">送出意願</button><span id="cnt" class="mute"></span></div>
  <div id="sent" class="msg" role="status" hidden></div>
  <button id="toadmin" style="margin-top:36px;border:0;background:none;color:var(--mute);text-decoration:underline;padding:8px 0">管理者登入</button>
@@ -57,7 +58,8 @@ table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1p
 .paper .y td{background:#FFF2CC}.paper .w{width:34px}.paper em{font-style:normal;color:#c00}
 #people{display:grid;gap:12px}.person{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .person header{all:unset;display:flex;align-items:center;gap:10px}.person header b{font-size:21px;flex:1}.person header button{min-height:44px;font-size:16px}
-.person p{margin:4px 0}.mini{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:8px 0}@media(max-width:600px){.mini{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.person p{margin:4px 0}.person.ok{border:2px solid var(--main)}.lock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.lock button{min-height:44px;font-size:16px}.lock button.go{padding:8px 16px}.lock b{color:var(--accent)}
+.mini{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:8px 0}@media(max-width:600px){.mini{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .mini span{text-align:center;border:1px solid var(--line);border-radius:8px;padding:4px 0;font-size:15px;line-height:1.3;color:var(--mute)}.mini span.y{background:var(--main);color:#fff;border-color:transparent;font-weight:700}.mini small{display:block;font-size:13px;font-weight:400}
 #back{margin-bottom:16px}#login{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 </style>
@@ -70,7 +72,7 @@ table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1p
   <div class="tools"><button id="reload">更新名單</button></div>
   <div id="people"></div>
   <h2 style="margin-top:32px">安排每天的老師</h2>
-  <p class="mute">系統依每位老師的天數、可以的日期和班級自動排，儘量平均。要換人就直接改選，會自動存檔。</p>
+  <p class="mute">系統依每位老師的天數、可以的日期和班級自動排，儘量平均，也會優先考慮最希望的日期和班級。要換人就直接改選，會自動存檔。</p>
   <p id="stat" class="msg"></p>
   <table id="plan"></table>
   <h2 style="margin-top:28px">輸出表單</h2>
@@ -85,7 +87,7 @@ table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1p
 const API="https://script.google.com/macros/s/AKfycbzrX5XpFOVyWcS7nQbuL9m6K40NZTZnBU2aUJYmcvdhnLl6d_ezX4Wuq3WMgwY2yiYS/exec";
 const DAYS=[['1/21','四'],['1/22','五'],['1/25','一'],['1/26','二'],['1/27','三'],['1/28','四'],['1/29','五'],['2/1','一'],['2/2','二'],['2/3','三']];
 const $=i=>document.getElementById(i),noDay=()=>new Set(DAYS.map(d=>d[0]));
-let off,cls,info=null;
+let off,cls,info=null,wd=new Set(),wc=0;
 function say(t,bad){const e=$('sent');e.textContent=t;e.className='msg'+(bad?' bad':'');e.hidden=!t}
 for(const i of['min','max'])$(i).innerHTML=DAYS.map((_,n)=>`<option>${n+1}</option>`).join('');
 $('off').innerHTML=DAYS.map(([d])=>`<button type="button" data-d="${d}">${d}<small></small></button>`).join('');
@@ -95,13 +97,19 @@ function draw(){
  $('cls').querySelectorAll('button').forEach(b=>{const on=cls.has(+b.dataset.c);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'')+'特'+b.dataset.c;
   const v=info?.[b.dataset.c-1];if(!v)return;const add=(t,n)=>{const e=document.createElement(n);e.textContent=t;b.append(e)};
   add('助理老師','strong');v.helpers.forEach(([d,n])=>{add(d,'i');add(n,'small')});add('學生','strong');add(v.students.join('\n'),'small')});
+ const can1=DAYS.filter(d=>!off.has(d[0]));wd=new Set([...wd].filter(d=>!off.has(d)));if(!cls.has(wc))wc=0;
+ $('wantc').hidden=cls.size<2;$('wantd').hidden=can1.length<2;
+ $('wcls').innerHTML=[...cls].sort().map(c=>`<button type="button" data-c="${c}" aria-pressed="${wc==c}">${wc==c?'★ ':''}特${c}</button>`).join('');
+ $('wday').innerHTML=can1.map(([d,w])=>`<button type="button" data-d="${d}" aria-pressed="${wd.has(d)}">${d}<small>${wd.has(d)?'★ ':''}週${w}</small></button>`).join('');
  $('cnt').textContent=off.size<DAYS.length?`已選 ${DAYS.length-off.size} 天`:'還沒有選日期'}
-function reset(){off=noDay();cls=new Set([1,2,3]);$('min').value=1;$('max').value=3;$('note').value='';$('who').value='';draw()}
+function reset(){off=noDay();cls=new Set([1,2,3]);$('min').value=1;$('max').value=3;wd.clear();wc=0;$('who').value='';draw()}
 const flip=(s,k)=>{s.has(k)?s.delete(k):s.add(k);say('');draw()};
 $('min').onchange=()=>{if(+$('max').value<+$('min').value)$('max').value=$('min').value};
 $('max').onchange=()=>{if(+$('max').value<+$('min').value)$('min').value=$('max').value};
 $('off').onclick=e=>{const b=e.target.closest('button');if(b)flip(off,b.dataset.d)};
 $('cls').onclick=e=>{const b=e.target.closest('button');if(b)flip(cls,+b.dataset.c)};
+$('wcls').onclick=e=>{const b=e.target.closest('button');if(b){const c=+b.dataset.c;wc=wc==c?0:c;draw();$('wcls').querySelector(`[data-c="${c}"]`).focus()}};
+$('wday').onclick=e=>{const b=e.target.closest('button');if(b){const d=b.dataset.d;flip(wd,d);$('wday').querySelector(`[data-d="${d}"]`).focus()}};
 $('all').onclick=()=>{off.clear();say('');draw()};$('none').onclick=()=>{off=noDay();draw()};
 $('send').onclick=async()=>{
  const name=$('who').value.replace(/\s+/g,''),min=+$('min').value,max=+$('max').value,n=DAYS.length-off.size;
@@ -110,7 +118,7 @@ $('send').onclick=async()=>{
  if(!cls.size)return say('請至少選一個可以帶的班。',1);
  if(n<min)return say(`您最少想帶 ${min} 天，但只選了 ${n} 個日期，請調整天數或日期。`,1);
  $('send').disabled=true;say('送出中，大約需要幾秒鐘…');
- try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({row:{name,min,max,off:[...off],cls:[...cls],note:$('note').value.trim()}})});
+ try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({row:{name,min,max,off:[...off],cls:[...cls],note:[wc?'最希望特'+wc:'',wd.size&&wd.size<n?'最希望日期'+DAYS.map(d=>d[0]).filter(d=>wd.has(d)).join('、'):''].filter(Boolean).join('；')}})});
   const j=await r.json();if(j.error||!j.ok)throw 0;
   reset();say(`已收到 ${name}老師的意願（${min} 到 ${max} 天），謝謝！`)}
  catch(e){say('沒有存成功，您填的內容還在，請再按一次送出。',1)}
@@ -120,19 +128,24 @@ reset();
 const WEEKS=[[null,null,null,0,1],[2,3,4,5,6],[7,8,9,null,null]],esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const key=(d,c)=>DAYS[d][0]+'_'+c,ALL=DAYS.flatMap((_,d)=>[1,2,3].map(c=>key(d,c))),can=(r,d,c)=>!r.off.includes(DAYS[d][0])&&r.cls.includes(c);
 let rows=[],fix={},names=null,ASST=[],admin=false,pin='';
+const wish=r=>({c:+(/最希望特([123])/.exec(r.note)?.[1]||0),d:(/最希望日期([\d\/、]+)/.exec(r.note)?.[1]||'').split('、').filter(Boolean)});
 const sorted=()=>[...rows].sort((a,b)=>a.time-b.time);
 async function post(o){const j=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,pin})})).json();if(j.error)throw Error(j.error);return j}
 function take(j){rows=j.rows;fix=j.fix;names=j.classes.map(c=>c.students);admin=true;
  ASST=DAYS.map(([d],i)=>j.classes.map(c=>c.helpers.find(([g])=>{const [a,b]=g.split('-').map(x=>DAYS.findIndex(y=>y[0]==x));return i>=a&&i<=b})?.[1]||''));drawAdmin()}
 /* ---------- 自動安排（最大流）：先滿足每人最少天數，再平均加到最多天數；已排滿的格子不會變少 ---------- */
 function assign(){
- const T=sorted(),g=new Map(),add=(a,b,c)=>{if(!g.has(a))g.set(a,new Map());if(!g.has(b))g.set(b,new Map());g.get(a).set(b,c);if(!g.get(b).has(a))g.get(b).set(a,0)};
+ const T=sorted(),w=T.map(wish),g=new Map(),add=(a,b,c)=>{if(!g.has(a))g.set(a,new Map());if(!g.has(b))g.set(b,new Map());g.get(a).set(b,c);if(!g.get(b).has(a))g.get(b).set(a,0)};
  const load=T.map(r=>Object.values(fix).filter(n=>n==r.name).length);
- T.forEach((r,i)=>DAYS.forEach((_,d)=>{if([1,2,3].some(c=>fix[key(d,c)]==r.name))return;const S=[1,2,3].filter(c=>!(key(d,c)in fix)&&can(r,d,c));if(!S.length)return;add('t'+i,`t${i}d${d}`,1);S.forEach(c=>add(`t${i}d${d}`,key(d,c),1))}));
+ T.forEach((r,i)=>DAYS.map((_,d)=>d).sort((a,b)=>w[i].d.includes(DAYS[b][0])-w[i].d.includes(DAYS[a][0])||a-b).forEach(d=>{if(fix['ok_'+r.name]||[1,2,3].some(c=>fix[key(d,c)]==r.name))return;const S=[1,2,3].filter(c=>!(key(d,c)in fix)&&can(r,d,c)).sort((a,b)=>(b==w[i].c)-(a==w[i].c));if(!S.length)return;add('t'+i,`t${i}d${d}`,1);S.forEach(c=>add(`t${i}d${d}`,key(d,c),1))}));
  ALL.forEach(k=>{if(!(k in fix))add(k,'end',1)});
  const push=(u,seen)=>{if(u=='end')return true;seen.add(u);for(const [v,c] of g.get(u)||[])if(c>0&&!seen.has(v)&&push(v,seen)){g.get(u).set(v,c-1);g.get(v).set(u,g.get(v).get(u)+1);return true}return false};
  for(const lim of['min','max'])for(let L=1;L<=DAYS.length;L++)T.forEach((r,i)=>{if(load[i]<Math.min(L,r[lim])&&push('t'+i,new Set()))load[i]++});
  const out={};T.forEach((r,i)=>DAYS.forEach((_,d)=>{const m=g.get(`t${i}d${d}`);if(m)[1,2,3].forEach(c=>{if(m.get(key(d,c))===0)out[key(d,c)]=r.name})}));
+ // 同一天內互換班級，讓最多老師帶到最希望的班
+ DAYS.forEach((_,d)=>{const cs=[1,2,3].filter(c=>out[key(d,c)]),ns=cs.map(c=>out[key(d,c)]),R=n=>T.findIndex(r=>r.name==n);let best=-1,bp=null;
+  const go=(k,left,cur,sc)=>{if(k==cs.length){if(sc>best){best=sc;bp=cur}return}left.forEach((n,x)=>{const i=R(n);if(can(T[i],d,cs[k]))go(k+1,left.filter((_,y)=>y!=x),[...cur,n],sc+(w[i].c==cs[k]))})};
+  go(0,ns,[],0);if(bp)cs.forEach((c,x)=>out[key(d,c)]=bp[x])});
  return {...out,...fix}}
 
 /* ---------- 彙整 ---------- */
@@ -148,14 +161,24 @@ function drawAdmin(){
  WEEKS.map(W=>`<table><tr class="y"><td class="w"></td>${W.map(i=>`<td>${i==null?'':DAYS[i][0]+'<br>('+DAYS[i][1]+')'}</td>`).join('')}</tr><tr><td class="w">教<br>師</td>${W.map(i=>`<td>${i==null?'':[1,2,3].map(c=>P[key(i,c)]?esc(P[key(i,c)])+' '+c:'&nbsp;').join('<br>')}</td>`).join('')}</tr><tr><td class="w">助<br>理<br>員</td>${W.map(i=>`<td>${i==null?'':ASST[i].map((n,j)=>n+' '+(j+1)).join('<br>')}</td>`).join('')}</tr></table>`).join('');
  $('who2').textContent=rows.length?`共 ${rows.length} 位老師填寫。深色是可以上的日期，下面一行是目前排到的班。`:'';
  $('people').innerHTML=rows.length?sorted().map(r=>{const g=Object.values(P).filter(n=>n==r.name).length;
-  return `<div class="person"><header><b>${esc(r.name)}</b><button data-del="${esc(r.name)}">移除</button></header>
+  const ok=fix['ok_'+r.name],n=esc(r.name),W=wish(r),rest=r.note.replace(/最希望特[123]；?/,'').replace(/最希望日期[\d\/、]+/,'').trim();
+  return `<div class="person${ok?' ok':''}"><header><b>${esc(r.name)}</b><button data-del="${esc(r.name)}">移除</button></header>
   <p>想帶 <b>${esc(r.min)} 到 ${esc(r.max)}</b> 天，可以帶 <b>${r.cls.map(c=>'特'+esc(c)).join('、')}</b></p>
   <div class="mini">${DAYS.map(([d],i)=>{const y=!r.off.includes(d),c=[1,2,3].find(c=>P[key(i,c)]==r.name);return `<span class="${y?'y':''}">${d}<small>${c?'排特'+c:y?'可以':'不行'}</small></span>`}).join('')}</div>
-  ${r.note?`<p>備註：${esc(r.note)}</p>`:''}<p class="mute">目前排 ${g} 天${g<r.min?'（少於想帶的天數）':g>r.max?'（多於想帶的天數）':''}${r.time?'，'+new Date(r.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' 填寫':''}</p></div>`}).join(''):'<p class="mute">還沒有老師填寫。把連結傳給老師，填寫後按「更新名單」就會出現在這裡。</p>';
+  ${W.c||W.d.length?`<p>★ 最希望：<b>${[W.c?'特'+W.c:'',W.d.map(esc).join('、')].filter(Boolean).join('，')}</b></p>`:''}${rest?`<p>備註：${esc(rest)}</p>`:''}<p class="mute">目前排 ${g} 天${g<r.min?'（少於想帶的天數）':g>r.max?'（多於想帶的天數）':''}${r.time?'，'+new Date(r.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' 填寫':''}</p><div class="lock">${ok?`<b>✓ 已確認排定</b><button data-un="${n}">取消排定</button>`:`${g?`<button class="go" data-ok="${n}" data-c="0">照目前的安排確認</button>`:''}${r.cls.map(c=>`<button data-ok="${n}" data-c="${+c}">都排特${+c}</button>`).join('')}`}</div></div>`}).join(''):'<p class="mute">還沒有老師填寫。把連結傳給老師，填寫後按「更新名單」就會出現在這裡。</p>';
 }
 $('plan').onchange=async e=>{const k=e.target.dataset.k,v=e.target.value,old={...fix};v=='*auto'?delete fix[k]:fix[k]=v;drawAdmin();
  try{await post({act:'fix',fix})}catch(x){fix=old;drawAdmin();$('stat').textContent='剛才的更改沒有存成功，請再選一次。'}};
-$('people').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='確定移除？';return}
+async function saveFix(next,b,fail){const old=fix;fix=next;b.disabled=true;try{await post({act:'fix',fix});drawAdmin()}catch(x){fix=old;drawAdmin();$('who2').textContent=fail}}
+$('people').onclick=async e=>{
+ const L=e.target.closest('[data-ok]'),U=e.target.closest('[data-un]');
+ if(U){const n=U.dataset.un,f=Object.fromEntries(Object.entries(fix).filter(([k,v])=>v!=n&&k!='ok_'+n));return saveFix(f,U,'沒有存成功，請再按一次。')}
+ if(L){const n=L.dataset.ok,c=+L.dataset.c,t=rows.find(x=>x.name==n),P=assign(),f=Object.fromEntries(Object.entries(fix).filter(([,v])=>v!=n));let cnt=0;const skip=[];
+  if(c)DAYS.forEach(([d],i)=>{if(cnt>=t.max||!can(t,i,c))return;if(f[key(i,c)]&&f['ok_'+f[key(i,c)]]){skip.push(d);return}f[key(i,c)]=n;cnt++});
+  else ALL.forEach(k=>{if(P[k]==n){f[k]=n;cnt++}});
+  if(!cnt){$('who2').textContent=`${n}老師可以的日期，特${c} 都已排定別人了。`;return}
+  f['ok_'+n]='1';await saveFix(f,L,'沒有存成功，請再按一次。');if(skip.length)$('who2').textContent=`${n}老師已排定 ${cnt} 天；${skip.join('、')} 的特${c} 已排定別人，沒有排進去。`;return}
+ const b=e.target.closest('[data-del]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='確定移除？';return}
  b.disabled=true;try{take(await post({act:'del',name:b.dataset.del}))}catch(x){b.disabled=false;b.textContent='沒有成功，再試一次'}};
 /* ---------- 輸出 Word（原表單版面） ---------- */
 $('word').onclick=async()=>{const m=$('wmsg');m.textContent='製作中…';
