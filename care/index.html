@@ -34,13 +34,14 @@ fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:700;font-size:21p
 .range{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:20px}.range select{font-size:21px;min-width:84px}
 .chips{display:grid;gap:8px}.dates{grid-template-columns:repeat(5,minmax(0,1fr))}.cls{grid-template-columns:repeat(3,minmax(0,1fr))}
 .chips button{min-height:66px;padding:6px 2px;font-size:20px;font-weight:700;line-height:1.25}.chips small{display:block;font-size:15px;font-weight:400}
-.cls button{align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 2px}.cls small{white-space:pre-line;font-size:17px;line-height:1.5;margin-top:4px}
+.cls button{align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 2px}.cls button:has(strong){justify-content:flex-start}.cls strong{font-size:15px;margin-top:10px;border-top:1px solid currentColor;width:86%;padding-top:6px}.cls i{font-style:normal;font-weight:400;font-size:14px;margin-top:4px}.cls i+small{margin-top:0}
+.cls small{white-space:pre-line;font-size:17px;line-height:1.5;margin-top:4px}
 .chips button[aria-pressed=true]{background:var(--main);color:#fff;border-color:transparent}
 .send{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}#note{width:100%}
 </style>
  <fieldset><legend>想帶幾天？</legend><div class="range"><select id="min" aria-label="最少幾天"></select>天，到<select id="max" aria-label="最多幾天"></select>天</div></fieldset>
  <fieldset><legend>可以上哪幾號？</legend><div class="tools"><button id="all" type="button">每天都可以</button><button id="none" type="button">全部清除</button></div><div class="chips dates" id="off"></div></fieldset>
- <fieldset><legend>可以帶哪些班？</legend><p class="mute">可以選不只一班，每天只會排一班。</p><div class="chips cls" id="cls"></div></fieldset>
+ <fieldset><legend>可以帶哪些班？</legend><p class="mute">可以選不只一班，每天只會排一班。</p><p class="mute" id="listmsg" role="status" hidden>助理老師和學生名單載入中…</p><div class="chips cls" id="cls"></div></fieldset>
  <p style="margin-top:18px"><label for="note">備註（可不填，例如：只能上午）</label></p><input id="note" maxlength="60">
  <div class="send"><button class="go" id="send">送出意願</button><span id="cnt" class="mute"></span></div>
  <div id="sent" class="msg" role="status" hidden></div>
@@ -51,14 +52,16 @@ fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:700;font-size:21p
 const API="https://script.google.com/macros/s/AKfycbzrX5XpFOVyWcS7nQbuL9m6K40NZTZnBU2aUJYmcvdhnLl6d_ezX4Wuq3WMgwY2yiYS/exec";
 const DAYS=[['1/21','四'],['1/22','五'],['1/25','一'],['1/26','二'],['1/27','三'],['1/28','四'],['1/29','五'],['2/1','一'],['2/2','二'],['2/3','三']];
 const $=i=>document.getElementById(i),noDay=()=>new Set(DAYS.map(d=>d[0]));
-let off,cls;
+let off,cls,info=null;
 function say(t,bad){const e=$('sent');e.textContent=t;e.className='msg'+(bad?' bad':'');e.hidden=!t}
 for(const i of['min','max'])$(i).innerHTML=DAYS.map((_,n)=>`<option>${n+1}</option>`).join('');
 $('off').innerHTML=DAYS.map(([d])=>`<button type="button" data-d="${d}">${d}<small></small></button>`).join('');
 $('cls').innerHTML=[1,2,3].map(c=>`<button type="button" data-c="${c}"></button>`).join('');
 function draw(){
  $('off').querySelectorAll('button').forEach((b,i)=>{const on=!off.has(b.dataset.d);b.setAttribute('aria-pressed',on);b.lastChild.textContent=(on?'✓ ':'')+'週'+DAYS[i][1]});
- $('cls').querySelectorAll('button').forEach(b=>{const on=cls.has(+b.dataset.c);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'')+'特'+b.dataset.c});
+ $('cls').querySelectorAll('button').forEach(b=>{const on=cls.has(+b.dataset.c);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'')+'特'+b.dataset.c;
+  const v=info?.[b.dataset.c-1];if(!v)return;const add=(t,n)=>{const e=document.createElement(n);e.textContent=t;b.append(e)};
+  add('助理老師','strong');v.helpers.forEach(([d,n])=>{add(d,'i');add(n,'small')});add('學生','strong');add(v.students.join('\n'),'small')});
  $('cnt').textContent=off.size<DAYS.length?`已選 ${DAYS.length-off.size} 天`:'還沒有選日期'}
 function reset(){off=noDay();cls=new Set([1,2,3]);$('min').value=1;$('max').value=3;$('note').value='';$('who').value='';draw()}
 const flip=(s,k)=>{s.has(k)?s.delete(k):s.add(k);say('');draw()};
@@ -80,5 +83,8 @@ $('send').onclick=async()=>{
  catch(e){say('沒有存成功，您填的內容還在，請再按一次送出。',1)}
  $('send').disabled=false};
 reset();
+const k=location.hash.slice(1);
+if(/^\w{8,}$/.test(k))(async()=>{for(let i=0;i<2&&!info;i++)try{const j=await(await fetch(API+'?k='+k)).json();if(!Array.isArray(j.classes))break;info=j.classes;draw()}catch(e){}
+ if(!info){$('listmsg').textContent='名單沒有載入，請重新整理；不影響填寫。'}else $('listmsg').hidden=true})(),$('listmsg').hidden=false;
 }
 </script></body></html>
