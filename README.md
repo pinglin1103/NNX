@@ -53,3 +53,14 @@ iPad 上用手指按住畫面，主角魚就會游過去。每條魚身上都有
 網址：<https://pinglin1103.github.io/NNX/gift/>（檔案在 `gift/index.html`）
 
 輸入名單一鍵抽出誰送禮給誰（不抽到自己、可設不互抽、可串成一圈），點禮物盒翻牌揭曉，台灣中文語音唸出。
+
+---
+
+## 複習卷 by NNX
+
+網址：<https://pinglin1103.github.io/NNX/review/>（檔案在 `review/`）
+
+版面跟紙本考卷一樣的直式互動複習卷：點題目、字卡、選項會用台灣中文念出來，可直接作答、用手指寫字，並可下載學習單 PDF。
+
+- 南一版國語一上第七課〈紅紅的春〉：<https://pinglin1103.github.io/NNX/review/nan-1a-07.html>
+- 新增考卷：在 `review/` 放同名的 `.html` 和 `.pdf`，再到 `review/index.html` 的 `PAPERS` 加一列
