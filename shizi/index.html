@@ -1232,9 +1232,9 @@ const DX=(()=>{
     const k=Math.min(maxT/o.w,maxT/o.h),cx=Math.round(o.w*k*635),cy=Math.round(o.h*k*635);
     return p(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="pic${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="pic${n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,{jc:"center"})}
   /* 直式語詞卡：每個字一格（字＋右邊注音），要寫的字是小方格 */
-  function vcard(t,z,blank){const zz=(z||"").split(" "),CW=620,ZW=440,H=640,BC="9C8466";
+  function vcard(t,z,blank){const zz=(z||"").split(" "),CW=760,ZW=400,H=820,BC="B89B7A";
     const bd=`<w:tcBorders><w:top w:val="single" w:sz="8" w:color="${BC}"/><w:bottom w:val="single" w:sz="8" w:color="${BC}"/><w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders>`;
-    const rows=[...t].map((c,i)=>({h:H,c:`<w:tc><w:tcPr><w:tcW w:w="${CW}" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="8" w:color="${BC}"/><w:bottom w:val="single" w:sz="8" w:color="${BC}"/><w:left w:val="single" w:sz="12" w:color="${BC}"/><w:right w:val="nil"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${c===blank?tbl([{h:470,c:tc(p(""),470,{box:1})}],[470],{jc:"center"})+tiny():p(r(c,{sz:44}),{jc:"center"})}</w:tc>`
+    const rows=[...t].map((c,i)=>({h:H,c:`<w:tc><w:tcPr><w:tcW w:w="${CW}" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="8" w:color="${BC}"/><w:bottom w:val="single" w:sz="8" w:color="${BC}"/><w:left w:val="single" w:sz="12" w:color="${BC}"/><w:right w:val="nil"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${c===blank?tbl([{h:600,c:tc(p(""),600,{box:1})}],[600],{jc:"center"})+tiny():p(r(c,{sz:54}),{jc:"center"})}</w:tc>`
       +`<w:tc><w:tcPr><w:tcW w:w="${ZW}" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="8" w:color="${BC}"/><w:bottom w:val="single" w:sz="8" w:color="${BC}"/><w:left w:val="nil"/><w:right w:val="single" w:sz="12" w:color="${BC}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${zy(zz[i],22)}</w:tc>`}));
     return tbl(rows,[CW,ZW])}
   const h3=t=>p(r(t,{sz:30,b:true,f:"微軟正黑體"}),{bf:200,af:100,keep:true});
@@ -1245,9 +1245,9 @@ const DX=(()=>{
     if(d.A&&d.A.length){x+=h3(`${T[n++]}、生字描寫：先看，再描，最後自己寫`);const W1=[700,960,620],BX=950,ws=W1.concat(Array(7).fill(BX));
       x+=tbl(d.A.map(o=>({h:BX,c:tc(o.b?p(r("部首",{sz:18,c:"666666"}),{jc:"center"})+p(r(o.b,{sz:26}),{jc:"center"}):p(""),W1[0])+tc(p(r(o.c,{sz:72}),{jc:"center"}),W1[1],{box:1})+tc(zy(o.z,24),W1[2])
         +[0,1,2].map(()=>tc(p(r(o.c,{sz:72,c:"BFBFBF"}),{jc:"center"}),BX,{box:1})).join("")+Array(4).fill(tc(p(""),BX,{box:1})).join("")})),ws,{pad:20})+tiny()}
-    if(d.B&&d.B.length){x+=h3(`${T[n++]}、語詞填空：在格子裡寫出正確的字`);const per=3,cw=3500,rows=[];
-      for(let i=0;i<d.B.length;i+=per){const g=d.B.slice(i,i+per);rows.push({h:1500,rule:"atLeast",c:g.map((q,j)=>{const u=IMG[q.w.t];
-        return tc(tbl([{c:tc(p(r(`${i+j+1}.`,{sz:24})),420)+tc(vcard(q.w.t,q.w.z,q.o.c),1100)+tc(u?pic(u,1450):p(""),1940)}],[420,1100,1940]),cw)}).join("")+Array(per-g.length).fill(tc(p(""),cw)).join("")})}
+    if(d.B&&d.B.length){x+=h3(`${T[n++]}、語詞填空：在格子裡寫出正確的字`);const per=4,cw=2635,rows=[];
+      for(let i=0;i<d.B.length;i+=per){const g=d.B.slice(i,i+per);rows.push({h:600,rule:"atLeast",c:g.map((q,j)=>{const u=IMG[q.w.t];
+        return tc(tbl([{c:tc(p(r(`${i+j+1}.`,{sz:22})),400)+tc(vcard(q.w.t,q.w.z,q.o.c),1180)+tc(u?pic(u,760):p(""),1035)}],[400,1180,1035]),cw)}).join("")+Array(per-g.length).fill(tc(p(""),cw)).join("")})}
       x+=tbl(rows,Array(per).fill(cw),{pad:20})+tiny()}
     if(d.C&&d.C.length){x+=h3(`${T[n++]}、看注音，寫國字`);const per=6,cw=1750,rows=[];
       for(let i=0;i<d.C.length;i+=per){const g=d.C.slice(i,i+per);rows.push({h:1000,rule:"atLeast",c:g.map((o,j)=>tc(tbl([{h:900,c:tc(p(r(`${i+j+1}.`,{sz:22})),380)+tc(p(""),860,{box:1})+tc(zy(o.z,24),500)}],[380,860,500]),cw)).join("")+Array(per-g.length).fill(tc(p(""),cw)).join("")})}
