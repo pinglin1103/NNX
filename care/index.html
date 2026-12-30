@@ -62,7 +62,8 @@ table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1p
 .person p{margin:4px 0}.person.ok{border:2px solid var(--main)}.lock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.lock button{min-height:44px;font-size:16px}.lock button.go{padding:8px 16px}.lock b{color:var(--accent)}
 .mini{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:8px 0}@media(max-width:600px){.mini{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .mini span{text-align:center;border:1px solid var(--line);border-radius:8px;padding:4px 0;font-size:15px;line-height:1.3;color:var(--mute)}.mini span.y{background:var(--main);color:#fff;border-color:transparent;font-weight:700}.mini small{display:block;font-size:13px;font-weight:400}
-#back{margin-bottom:16px}#login{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#stu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start}#stu div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;display:grid;gap:6px}#stu b{text-align:center}#stu button{padding:6px 2px;min-height:44px}#stu button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:transparent;font-weight:700}
+#mv{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#back{margin-bottom:16px}#login{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 </style>
  <button id="back">回填寫頁</button>
  <form id="login"><label for="pin">管理者密碼</label><input id="pin" type="password" autocomplete="off"><button id="enter">登入</button></form>
@@ -76,7 +77,10 @@ table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1p
   <p class="mute">系統依每位老師的天數、可以的日期和班級自動排，儘量平均，也會優先考慮最希望的日期和班級。要換人就直接改選，會自動存檔。</p>
   <p id="stat" class="msg"></p>
   <table id="plan"></table>
-  <h2 style="margin-top:28px">輸出表單</h2>
+  <div id="stubox" hidden><h2 style="margin-top:32px">學生換班</h2>
+  <p class="mute">先點學生，再選要移到哪一班。老師看到的名單和 Word 會一起更新。</p>
+  <div id="stu"></div><div id="mv" class="msg" role="status" hidden></div></div>
+  <h2 style="margin-top:32px">輸出表單</h2>
   <button class="go" id="word">下載 Word 編制表</button> <span id="wmsg" class="mute" role="status"></span>
   <div class="paper" id="paper"></div>
  </div>
@@ -132,7 +136,7 @@ let rows=[],fix={},names=null,ASST=[],admin=false,pin='';
 const wish=r=>({c:+(/最希望特([123])/.exec(r.note)?.[1]||0),d:(/最希望日期([\d\/、]+)/.exec(r.note)?.[1]||'').split('、').filter(Boolean)});
 const sorted=()=>[...rows].sort((a,b)=>a.time-b.time);
 async function post(o){const j=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,pin})})).json();if(j.error)throw Error(j.error);return j}
-function take(j){rows=j.rows;fix=j.fix;names=j.classes.map(c=>c.students);admin=true;
+function take(j){rows=j.rows;fix=j.fix;names=j.classes.map(c=>c.students);admin=true;$('stubox').hidden=!j.move;if(info)info=j.classes;draw();
  ASST=DAYS.map(([d],i)=>j.classes.map(c=>c.helpers.find(([g])=>{const [a,b]=g.split('-').map(x=>DAYS.findIndex(y=>y[0]==x));return i>=a&&i<=b})?.[1]||''));drawAdmin()}
 /* ---------- 自動安排（最大流）：先滿足每人最少天數，再平均加到最多天數；已排滿的格子不會變少 ---------- */
 function assign(){
@@ -160,7 +164,7 @@ function drawAdmin(){
  const L=names||[[],[],[]],br=a=>a.map(esc).join('<br>');
  $('paper').innerHTML='<h3>115學年度寒假安親教師</h3><table><tr>'+['一','二','三'].map((n,i)=>`<td>特${i+1}<br><em>助理員(${n})</em></td>`).join('')+'</tr><tr>'+L.map(l=>`<td>${br(l)}</td>`).join('')+'</tr></table>'+
  WEEKS.map(W=>`<table><tr class="y"><td class="w"></td>${W.map(i=>`<td>${i==null?'':DAYS[i][0]+'<br>('+DAYS[i][1]+')'}</td>`).join('')}</tr><tr><td class="w">教<br>師</td>${W.map(i=>`<td>${i==null?'':[1,2,3].map(c=>P[key(i,c)]?esc(P[key(i,c)])+' '+c:'&nbsp;').join('<br>')}</td>`).join('')}</tr><tr><td class="w">助<br>理<br>員</td>${W.map(i=>`<td>${i==null?'':ASST[i].map((n,j)=>n+' '+(j+1)).join('<br>')}</td>`).join('')}</tr></table>`).join('');
- $('who2').textContent=rows.length?`共 ${rows.length} 位老師填寫。深色是可以上的日期，下面一行是目前排到的班。`:'';
+ drawStu();$('who2').textContent=rows.length?`共 ${rows.length} 位老師填寫。深色是可以上的日期，下面一行是目前排到的班。`:'';
  $('people').innerHTML=rows.length?sorted().map(r=>{const g=Object.values(P).filter(n=>n==r.name).length;
   const ok=fix['ok_'+r.name],n=esc(r.name),W=wish(r),rest=r.note.replace(/最希望特[123]；?/,'').replace(/最希望日期[\d\/、]+/,'').trim();
   return `<div class="person${ok?' ok':''}"><header><b>${esc(r.name)}</b><button data-del="${esc(r.name)}">移除</button></header>
@@ -170,6 +174,12 @@ function drawAdmin(){
 }
 $('plan').onchange=async e=>{const k=e.target.dataset.k,v=e.target.value,old={...fix};v=='*auto'?delete fix[k]:fix[k]=v;drawAdmin();
  try{await post({act:'fix',fix})}catch(x){fix=old;drawAdmin();$('stat').textContent='剛才的更改沒有存成功，請再選一次。'}};
+let pick='';
+function drawStu(t){$('stu').innerHTML=names.map((l,i)=>`<div><b>特${i+1}（${l.length} 位）</b>${l.map(n=>`<button data-s="${esc(n)}" aria-pressed="${n==pick}">${esc(n)}</button>`).join('')}</div>`).join('');
+ const at=names.findIndex(l=>l.includes(pick));$('mv').hidden=!pick&&!t;$('mv').innerHTML=pick?`<span>${esc(pick)} 移到</span>`+[1,2,3].filter(c=>c-1!=at).map(c=>`<button class="go" data-to="${c}">特${c}</button>`).join(''):esc(t||'')}
+$('stu').onclick=e=>{const b=e.target.closest('button');if(b){pick=pick==b.dataset.s?'':b.dataset.s;drawStu()}};
+$('mv').onclick=async e=>{const b=e.target.closest('[data-to]');if(!b)return;const n=pick,to=+b.dataset.to;$('mv').querySelectorAll('button').forEach(x=>x.disabled=true);
+ try{const j=await post({act:'move',name:n,to});pick='';take(j);drawStu(`${n} 已移到特${to}。`)}catch(x){pick='';drawStu('沒有存成功，請再試一次。')}};
 async function saveFix(next,b,fail){const old=fix;fix=next;b.disabled=true;try{await post({act:'fix',fix});drawAdmin()}catch(x){fix=old;drawAdmin();$('who2').textContent=fail}}
 $('people').onclick=async e=>{
  const L=e.target.closest('[data-ok]'),U=e.target.closest('[data-un]');
