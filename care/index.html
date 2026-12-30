@@ -185,7 +185,7 @@ $('people').onclick=async e=>{
 $('word').onclick=async()=>{const m=$('wmsg');m.textContent='製作中…';
  try{const P=assign(),z=new JSZip();
   for(const f of await(await fetch('template.json')).json()){let x=f.xml;
-   if(f.path=='word/document.xml')x=x.replace(/\{\{S(\d)_(\d+)\}\}/g,(_,c,i)=>esc(names?.[c-1]?.[i]||'')).replace(/\{\{A([\d\/]+)_(\d)\}\}/g,(_,d,c)=>esc(ASST[DAYS.findIndex(x=>x[0]==d)][c-1])+' '+c).replace(/\{\{T([\d/]+)_(\d)\}\}/g,(_,d,c)=>P[d+'_'+c]?esc(P[d+'_'+c])+' '+c:'');
+   if(f.path=='word/document.xml')x=x.replace(/\{\{S(\d)_(\d+)\}\}/g,(_,c,i)=>+i==6?(names[c-1].slice(6).map(esc).join('</w:t><w:br/><w:t>')):esc(names[c-1][i]||'')).replace(/\{\{A([\d\/]+)_(\d)\}\}/g,(_,d,c)=>esc(ASST[DAYS.findIndex(x=>x[0]==d)][c-1])+' '+c).replace(/\{\{T([\d/]+)_(\d)\}\}/g,(_,d,c)=>P[d+'_'+c]?esc(P[d+'_'+c])+' '+c:'');
    z.file(f.path,x)}
   const blob=await z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fn='115_寒假_助理員教師編制.docx';
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.click();
