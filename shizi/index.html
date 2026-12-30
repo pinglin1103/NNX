@@ -337,15 +337,10 @@ html.newyear .snow i{color:#E2B44C;text-shadow:0 0 5px rgba(226,150,60,.6)}
 .wsq .vw{font-size:54px}.wspage .vc .zy{font-size:.34em}
 .wsq .blank{border:1.5px solid #333;background:#fff;border-radius:2px}.wsq .it:has(.w){grid-column:1/-1}.wspage h3{break-after:avoid;page-break-after:avoid}
 /* 語詞填空：直式語詞卡＋圖 */
-.wsq.wsp{grid-template-columns:repeat(3,1fr);gap:14px 12px}
-.wsp .it{gap:6px;font-size:30px}
-.wsp .vcard{display:inline-flex;flex-direction:column;border:2px solid #9C8466;border-radius:4px;background:#fff}
-.wsp .vrow{display:flex;align-items:center;justify-content:center;gap:2px;width:72px;height:56px;border-top:1.5px solid #9C8466}
-.wsp .vrow:first-child{border-top:0}
-.wsp .vrow .ch{width:38px;text-align:center;line-height:1}
-.wsp .vrow .blank{display:block;width:36px;height:36px}
-.wsp .vrow .zy{font-size:12px;width:22px}
-.wsp .pim{width:100px;height:100px;object-fit:contain;border-radius:6px;margin-left:4px}
+.wsq.wspic{grid-template-columns:repeat(4,auto);justify-content:space-between;gap:6px 4px}
+.wspic .it{gap:3px}
+.wspic .it:has(.w){grid-column:auto}
+.wspic .pim{width:50px;height:50px;object-fit:contain;border-radius:4px}
 .wszy{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
 .wszy .it{display:flex;align-items:center;gap:0;font-size:15px;font-family:"Noto Sans TC",sans-serif}
 .wszy .zyq{font-size:40px;display:inline-flex}.wszy .it>span:first-child{margin-right:4px}
@@ -1188,7 +1183,7 @@ function buildWS(){const les=BOOKS[V].g[G].les[L],name=`${BOOKS[V].name}${BOOKS[
     CH.forEach(o=>{h+=`<div class="wsrow"><div class="lb">${o.b?"部首<br>"+o.b:""}</div><div class="tz md kai">${o.c}</div><div class="zyc"><span class="zy">${zyIn(o.z)}</span></div>${'<div class="tz tr kai">'+o.c+'</div>'.repeat(1)}${('<div class="tz tr kai">'+o.c+'</div>').repeat(2)}${'<div class="tz"></div>'.repeat(4)}</div>`})}
   const qs=CH.map(o=>{const ws=(W[o.c]?.w||[]).filter(w=>[...w.t].length<=4&&w.z);const w=ws.find(w=>w.book)||ws.find(w=>!w.sent)||ws[0];return w?{o,w}:null}).filter(Boolean);
   const bk=WORDS.filter(w=>w.book&&w.from);bk.forEach(w=>{const q=qs.find(x=>x.o.c===w.from);if(q&&!q.w.book)q.w=w});
-  if(on("wsB")&&qs.length){h+=`<h3>二、語詞填空：在格子裡寫出正確的字</h3><div class="wsq wsp">${qs.map((q,i)=>{const zs=(q.w.z||"").split(" ");return `<div class="it"><span class="n">${i+1}.</span><span class="vcard kai">${[...q.w.t].map((c,k)=>`<span class="vrow">${c===q.o.c?'<span class="blank"></span>':`<span class="ch">${c}</span>`}<span class="zy">${zyIn(zs[k])}</span></span>`).join("")}</span>${IMG[q.w.t]?`<img class="pim" src="${IMG[q.w.t]}" alt="">`:""}</div>`}).join("")}</div>`;
+  if(on("wsB")&&qs.length){h+=`<h3>二、語詞填空：在格子裡寫出正確的字</h3><div class="wsq wspic">${qs.map((q,i)=>`<div class="it"><span class="n">${i+1}.</span>${zyV(q.w.t,q.w.z,q.o.c,1)}${IMG[q.w.t]?`<img class="pim" src="${IMG[q.w.t]}" alt="">`:""}</div>`).join("")}</div>`;
     WSD.B=qs;ans.push("語詞填空："+qs.map((q,i)=>`${i+1}.${q.o.c}`).join("　"))}
   if(on("wsC")){const cs=shuffle(CH);h+=`<h3>三、看注音，寫國字</h3><div class="wszy">${cs.map((o,i)=>`<div class="it"><span>${i+1}.</span><div class="tz"></div><div class="zyc"><span class="zy">${zyIn(o.z)}</span></div></div>`).join("")}</div>`;
     WSD.C=cs;ans.push("看注音寫國字："+cs.map((o,i)=>`${i+1}.${o.c}`).join("　"))}
